@@ -13,8 +13,8 @@ android {
         applicationId = "app.pangyi.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0-phase1"
+        versionCode = 2
+        versionName = "1.0.0-flagship"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -47,7 +47,6 @@ android {
     }
 
     androidResources {
-        // Keep bundled SQLite databases uncompressed or fast-streaming cleanly
         noCompress += listOf("sqlite", "db")
     }
 

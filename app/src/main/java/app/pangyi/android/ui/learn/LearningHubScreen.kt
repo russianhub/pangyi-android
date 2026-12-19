@@ -31,8 +31,7 @@ private data class LearningModuleEntry(
     val title: String,
     val subtitle: String,
     val badge: String,
-    val ready: Boolean,
-    val onClick: (() -> Unit)? = null
+    val onClick: () -> Unit
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -41,58 +40,106 @@ fun LearningHubScreen(
     offlineRepo: OfflineDataRepository,
     lexiconStatus: LexiconStatus,
     onOpenAlphabet: () -> Unit,
-    onOpenDictionary: () -> Unit
+    onOpenDictionary: () -> Unit,
+    onOpenWordBooks: () -> Unit,
+    onOpenMorphology: () -> Unit,
+    onOpenGrammar: () -> Unit,
+    onOpenReading: () -> Unit,
+    onOpenListening: () -> Unit,
+    onOpenSpeaking: () -> Unit,
+    onOpenExams: () -> Unit,
+    onOpenTools: (Int) -> Unit
 ) {
     val modules = listOf(
         LearningModuleEntry(
             title = "俄语 33 字母系统",
             subtitle = "印刷/手写斜体同屏对照 · 99 例词 · 10 题趣味测验",
-            badge = "已就绪",
-            ready = true,
+            badge = "33 字母",
             onClick = onOpenAlphabet
         ),
         LearningModuleEntry(
             title = "离线双语专业词典",
             subtitle = "SQLite FTS5 + 词形反查 · 当前可用 ${lexiconStatus.totalOfflineEntries} 词",
-            badge = "已就绪",
-            ready = true,
+            badge = "21万+",
             onClick = onOpenDictionary
         ),
         LearningModuleEntry(
             title = "四模式背词 & 词书中心",
-            subtitle = "${offlineRepo.wordBooks.books.size} 套词书已内置 · 闪卡 / 测验 / 随身听 / 拼写默写",
-            badge = "Phase 2",
-            ready = false
+            subtitle = "${offlineRepo.wordBooks.books.size} 套词书 · 闪卡 / 测验 / 🎧 随身听 / ⌨ 拼写默写",
+            badge = "4 模式",
+            onClick = onOpenWordBooks
         ),
         LearningModuleEntry(
             title = "变格变位全表 & 全文重音标注",
-            subtitle = "18 组核心变位表 + 离线全文标红重音 + Markdown 导出",
-            badge = "Phase 3",
-            ready = false
+            subtitle = "${offlineRepo.morphology.paradigms.size} 组变格全表 · 离线全文标红重音 · 30 题测验",
+            badge = "全表+标注",
+            onClick = onOpenMorphology
         ),
         LearningModuleEntry(
-            title = "语法速查 · 双语精读 · 听写与口语",
-            subtitle = "17 节语法 / 9 篇精读 / 6 组情景对话（全部离线语料已就位）",
-            badge = "Phase 3",
-            ready = false
+            title = "俄语语法速查宝典",
+            subtitle = "${offlineRepo.grammar.lessons.size} 讲核心语法 · 中俄规则详解 · 随堂自测",
+            badge = "${offlineRepo.grammar.lessons.size} 讲",
+            onClick = onOpenGrammar
         ),
         LearningModuleEntry(
-            title = "高考俄语 2010–2026 专区",
-            subtitle = "144 道重音校验真题 + 错题本复盘 + 原生 A4 PDF 导出",
-            badge = "Phase 4",
-            ready = false
+            title = "离线双语精读 & 俄语时事",
+            subtitle = "${offlineRepo.reading.articles.size} 篇精读 + ${offlineRepo.reading.newsItems.size} 篇时事 · 盲听偷看 · 0.7× 慢读",
+            badge = "双语精读",
+            onClick = onOpenReading
         ),
         LearningModuleEntry(
-            title = "智能辅助翻译 & 书写临摹 / 花体签名",
-            subtitle = "直译意译对照、斯拉夫语对比、手写体魔鬼词与花体签名名片",
-            badge = "Phase 4",
-            ready = false
+            title = "俄语精听与听写训练",
+            subtitle = "${offlineRepo.listening.dialogues.size} 组情景对话 · 盲听听写 · ё/й/ь/ъ/щ 快捷键盘",
+            badge = "听写纠错",
+            onClick = onOpenListening
+        ),
+        LearningModuleEntry(
+            title = "口语情景对话（全文连播）",
+            subtitle = "${offlineRepo.speaking.scenarios.size} 大真实场景 · 全文连播 · 逐句 0.7× 跟读纠音",
+            badge = "情景口语",
+            onClick = onOpenSpeaking
+        ),
+        LearningModuleEntry(
+            title = "高考 / 专四俄语真题专区",
+            subtitle = "${offlineRepo.exams.questions.size} 道红标重音真题 · 智能错题本 · 原生 A4 PDF 导出",
+            badge = "A4 PDF",
+            onClick = onOpenExams
+        ),
+        LearningModuleEntry(
+            title = "手写临摹画板 & 魔鬼手写词",
+            subtitle = "Canvas 斜体底纹临摹 · шиншилла 等魔鬼词 · 撤销清空",
+            badge = "画板临摹",
+            onClick = { onOpenTools(0) }
+        ),
+        LearningModuleEntry(
+            title = "专属俄语花体签名名片",
+            subtitle = "拼音自动俄语音译 · 花体签名 · 自我介绍整句试听分享",
+            badge = "花体签名",
+            onClick = { onOpenTools(1) }
+        ),
+        LearningModuleEntry(
+            title = "词根词族 & 重音同形异义词",
+            subtitle = "${offlineRepo.lexiconExtensions.homographs.size} 组同形词（за́мок/замо́к）+ ${offlineRepo.lexiconExtensions.rootFamilies.size} 组词根",
+            badge = "深度词汇",
+            onClick = { onOpenTools(2) }
+        ),
+        LearningModuleEntry(
+            title = "智能辅学 · 斯拉夫五国语对照",
+            subtitle = "${offlineRepo.assist.tutorQA.size} 条导师问答 + ${offlineRepo.assist.slavicPhrases.size} 组俄/波/捷/塞/保对照",
+            badge = "辅学工具",
+            onClick = { onOpenTools(3) }
+        ),
+        LearningModuleEntry(
+            title = "影视对白词 & 分级拓展读物",
+            subtitle = "${offlineRepo.resources.filmWords.size} 个高频影视词 + ${offlineRepo.resources.libraryTexts.size} 篇双语读物",
+            badge = "拓展资源",
+            onClick = { onOpenTools(4) }
         )
     )
 
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text("学习中心 · 15+ 核心模块", fontWeight = FontWeight.Bold) })
+            TopAppBar(title = { Text("学习中心 · 14 大核心板块全就绪", fontWeight = FontWeight.Bold) })
         }
     ) { padding ->
         LazyColumn(
@@ -100,13 +147,13 @@ fun LearningHubScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(modules) { m ->
                 ElevatedCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (m.onClick != null) Modifier.clickable(onClick = m.onClick) else Modifier),
+                        .clickable(onClick = m.onClick),
                     shape = RoundedCornerShape(16.dp)
                 ) {
                     Row(
@@ -127,12 +174,12 @@ fun LearningHubScreen(
                         }
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = if (m.ready) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+                            color = MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Text(
                                 text = m.badge,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (m.ready) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }

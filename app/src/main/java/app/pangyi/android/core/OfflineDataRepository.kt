@@ -5,7 +5,7 @@ import kotlinx.serialization.json.Json
 import kotlin.random.Random
 
 class OfflineDataRepository(private val context: Context) {
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
 
     val alphabet: AlphabetDataset by lazy {
         loadAsset("offline_data/alphabet.json", AlphabetDataset())
@@ -19,6 +19,42 @@ class OfflineDataRepository(private val context: Context) {
         loadAsset("offline_data/core-lexicon.json", CoreLexiconDataset())
     }
 
+    val grammar: GrammarDataset by lazy {
+        loadAsset("offline_data/grammar.json", GrammarDataset())
+    }
+
+    val morphology: MorphologyDataset by lazy {
+        loadAsset("offline_data/morphology.json", MorphologyDataset())
+    }
+
+    val reading: ReadingDataset by lazy {
+        loadAsset("offline_data/reading-articles.json", ReadingDataset())
+    }
+
+    val listening: ListeningDataset by lazy {
+        loadAsset("offline_data/listening.json", ListeningDataset())
+    }
+
+    val speaking: SpeakingDataset by lazy {
+        loadAsset("offline_data/speaking.json", SpeakingDataset())
+    }
+
+    val exams: ExamsDataset by lazy {
+        loadAsset("offline_data/exams.json", ExamsDataset())
+    }
+
+    val lexiconExtensions: LexiconExtensionsDataset by lazy {
+        loadAsset("offline_data/lexicon.json", LexiconExtensionsDataset())
+    }
+
+    val assist: AssistDataset by lazy {
+        loadAsset("offline_data/assist.json", AssistDataset())
+    }
+
+    val resources: ResourcesDataset by lazy {
+        loadAsset("offline_data/resources.json", ResourcesDataset())
+    }
+
     private inline fun <reified T> loadAsset(path: String, fallback: T): T {
         return runCatching {
             val raw = context.assets.open(path).bufferedReader().use { it.readText() }
@@ -28,9 +64,6 @@ class OfflineDataRepository(private val context: Context) {
 }
 
 object AlphabetQuizEngine {
-    /**
-     * Generates a 10-question interactive quiz across 3 modes (sound, IPA, example meaning).
-     */
     fun generateQuiz(
         letters: List<RussianLetter>,
         count: Int = 10,

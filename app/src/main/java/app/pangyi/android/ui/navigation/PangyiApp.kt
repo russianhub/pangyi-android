@@ -29,16 +29,27 @@ import app.pangyi.android.core.AppPreferences
 import app.pangyi.android.core.AppPreferencesRepository
 import app.pangyi.android.core.LexiconStatus
 import app.pangyi.android.core.OfflineDataRepository
+import app.pangyi.android.core.RussianStressAnnotator
 import app.pangyi.android.core.RussianTtsManager
 import app.pangyi.android.core.SQLiteLexiconStore
 import app.pangyi.android.ui.alphabet.AlphabetDetailScreen
 import app.pangyi.android.ui.alphabet.AlphabetHomeScreen
 import app.pangyi.android.ui.alphabet.AlphabetQuizScreen
 import app.pangyi.android.ui.dictionary.DictionaryScreen
+import app.pangyi.android.ui.exams.ExamsScreen
+import app.pangyi.android.ui.grammar.GrammarScreen
 import app.pangyi.android.ui.home.StudyHomeScreen
 import app.pangyi.android.ui.learn.LearningHubScreen
+import app.pangyi.android.ui.listening.ListeningScreen
+import app.pangyi.android.ui.morphology.MorphologyScreen
+import app.pangyi.android.ui.reading.ReadingScreen
 import app.pangyi.android.ui.review.ReviewScreen
 import app.pangyi.android.ui.settings.SettingsScreen
+import app.pangyi.android.ui.speaking.SpeakingScreen
+import app.pangyi.android.ui.tools.ToolsAndAssistScreen
+import app.pangyi.android.ui.wordbooks.WordBookStudyScreen
+import app.pangyi.android.ui.wordbooks.WordBooksHomeScreen
+import app.pangyi.android.ui.wordbooks.WordStudyMode
 
 enum class TopTab(val route: String, val labelZh: String, val icon: ImageVector) {
     HOME("tab_home", "首页", Icons.Rounded.Home),
@@ -57,6 +68,9 @@ fun PangyiAppRoot(
 ) {
     val navController = rememberNavController()
     var lexiconStatus by remember { mutableStateOf(lexiconStore.status()) }
+    val stressAnnotator = remember(lexiconStore, offlineRepo) {
+        RussianStressAnnotator(lexiconStore, offlineRepo)
+    }
 
     LaunchedEffect(Unit) {
         lexiconStatus = lexiconStore.initialize()
@@ -116,25 +130,24 @@ fun PangyiAppRoot(
                     offlineRepo = offlineRepo,
                     lexiconStatus = lexiconStatus,
                     onOpenAlphabet = { navController.navigate("alphabet") },
-                    onOpenDictionary = { navController.navigate("dictionary?q=") }
+                    onOpenDictionary = { navController.navigate("dictionary?q=") },
+                    onOpenWordBooks = { navController.navigate("wordbooks") },
+                    onOpenMorphology = { navController.navigate("morphology") },
+                    onOpenGrammar = { navController.navigate("grammar") },
+                    onOpenReading = { navController.navigate("reading") },
+                    onOpenListening = { navController.navigate("listening") },
+                    onOpenSpeaking = { navController.navigate("speaking") },
+                    onOpenExams = { navController.navigate("exams") },
+                    onOpenTools = { tabIdx -> navController.navigate("tools?tab=$tabIdx") }
                 )
             }
 
             composable(TopTab.REVIEW.route) {
-                ReviewScreen(
-                    prefs = prefs,
-                    prefsRepo = prefsRepo,
-                    tts = tts
-                )
+                ReviewScreen(prefs = prefs, prefsRepo = prefsRepo, tts = tts)
             }
 
             composable(TopTab.SETTINGS.route) {
-                SettingsScreen(
-                    prefs = prefs,
-                    prefsRepo = prefsRepo,
-                    lexiconStatus = lexiconStatus,
-                    tts = tts
-                )
+                SettingsScreen(prefs = prefs, prefsRepo = prefsRepo, lexiconStatus = lexiconStatus, tts = tts)
             }
 
             composable(
@@ -172,12 +185,7 @@ fun PangyiAppRoot(
                 val letterId = entry.arguments?.getString("id").orEmpty()
                 val letter = offlineRepo.alphabet.letters.find { it.id == letterId }
                 if (letter != null) {
-                    AlphabetDetailScreen(
-                        letter = letter,
-                        prefs = prefs,
-                        tts = tts,
-                        onBack = { navController.popBackStack() }
-                    )
+                    AlphabetDetailScreen(letter = letter, prefs = prefs, tts = tts, onBack = { navController.popBackStack() })
                 }
             }
 
@@ -187,6 +195,108 @@ fun PangyiAppRoot(
                     prefs = prefs,
                     prefsRepo = prefsRepo,
                     tts = tts,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable("wordbooks") {
+                WordBooksHomeScreen(
+                    books = offlineRepo.wordBooks.books,
+                    onBack = { navController.popBackStack() },
+                    onOpenBook = { bookId, mode -> navController.navigate("wordbooks/study/$bookId/${mode.name}") }
+                )
+            }
+
+            composable(
+                route = "wordbooks/study/{bookId}/{mode}",
+                arguments = listOf(
+                    navArgument("bookId") { type = NavType.StringType },
+                    navArgument("mode") { type = NavType.StringType }
+                )
+            ) { entry ->
+                val bookId = entry.arguments?.getString("bookId").orEmpty()
+                val modeName = entry.arguments?.getString("mode").orEmpty()
+                val book = offlineRepo.wordBooks.books.find { it.id == bookId }
+                val mode = runCatching { WordStudyMode.valueOf(modeName) }.getOrDefault(WordStudyMode.FLASHCARD)
+                if (book != null) {
+                    WordBookStudyScreen(
+                        book = book,
+                        initialMode = mode,
+                        prefs = prefs,
+                        prefsRepo = prefsRepo,
+                        tts = tts,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+            }
+
+            composable("morphology") {
+                MorphologyScreen(
+                    dataset = offlineRepo.morphology,
+                    annotator = stressAnnotator,
+                    prefs = prefs,
+                    tts = tts,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable("grammar") {
+                GrammarScreen(
+                    lessons = offlineRepo.grammar.lessons,
+                    prefs = prefs,
+                    tts = tts,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable("reading") {
+                ReadingScreen(
+                    dataset = offlineRepo.reading,
+                    prefs = prefs,
+                    tts = tts,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable("listening") {
+                ListeningScreen(
+                    dialogues = offlineRepo.listening.dialogues,
+                    prefs = prefs,
+                    tts = tts,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable("speaking") {
+                SpeakingScreen(
+                    scenarios = offlineRepo.speaking.scenarios,
+                    prefs = prefs,
+                    tts = tts,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable("exams") {
+                ExamsScreen(
+                    questions = offlineRepo.exams.questions,
+                    prefs = prefs,
+                    prefsRepo = prefsRepo,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(
+                route = "tools?tab={tab}",
+                arguments = listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 })
+            ) { entry ->
+                val initialTab = entry.arguments?.getInt("tab") ?: 0
+                ToolsAndAssistScreen(
+                    lexiconExt = offlineRepo.lexiconExtensions,
+                    assist = offlineRepo.assist,
+                    resources = offlineRepo.resources,
+                    prefs = prefs,
+                    tts = tts,
+                    initialTab = initialTab,
                     onBack = { navController.popBackStack() }
                 )
             }
