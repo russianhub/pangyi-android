@@ -46,8 +46,16 @@ data class AppPreferences(
     val savedVocab: List<SavedVocabItem> = emptyList(),
     val studyHeatmap: Map<Long, Int> = emptyMap(),
     val recentSearches: List<String> = emptyList(),
-    val examWrongIds: List<String> = emptyList()
-)
+    val examWrongIds: List<String> = emptyList(),
+    val cloudAuthToken: String = "",
+    val cloudUsername: String = "",
+    val cloudDisplayName: String = "",
+    val cloudApiBaseUrl: String = DEFAULT_CLOUD_API_BASE_URL,
+    val cloudLastSyncAt: String = ""
+) {
+    val isCloudLoggedIn: Boolean
+        get() = cloudAuthToken.isNotBlank() && cloudUsername.isNotBlank()
+}
 
 @Serializable
 data class PangyiBackupPayload(
@@ -116,6 +124,11 @@ class AppPreferencesRepository(private val context: Context) {
         val HEATMAP = stringPreferencesKey("study_heatmap_json")
         val RECENT_SEARCHES = stringPreferencesKey("recent_searches_json")
         val EXAM_WRONG_IDS = stringPreferencesKey("exam_wrong_ids_json")
+        val CLOUD_AUTH_TOKEN = stringPreferencesKey("cloud_auth_token")
+        val CLOUD_USERNAME = stringPreferencesKey("cloud_username")
+        val CLOUD_DISPLAY_NAME = stringPreferencesKey("cloud_display_name")
+        val CLOUD_API_BASE_URL = stringPreferencesKey("cloud_api_base_url")
+        val CLOUD_LAST_SYNC_AT = stringPreferencesKey("cloud_last_sync_at")
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.pangyiDataStore.data.map { prefs ->
@@ -152,8 +165,39 @@ class AppPreferencesRepository(private val context: Context) {
             savedVocab = vocab,
             studyHeatmap = heatmap,
             recentSearches = recent,
-            examWrongIds = wrongIds
+            examWrongIds = wrongIds,
+            cloudAuthToken = prefs[Keys.CLOUD_AUTH_TOKEN] ?: "",
+            cloudUsername = prefs[Keys.CLOUD_USERNAME] ?: "",
+            cloudDisplayName = prefs[Keys.CLOUD_DISPLAY_NAME] ?: "",
+            cloudApiBaseUrl = (prefs[Keys.CLOUD_API_BASE_URL] ?: DEFAULT_CLOUD_API_BASE_URL)
+                .ifBlank { DEFAULT_CLOUD_API_BASE_URL },
+            cloudLastSyncAt = prefs[Keys.CLOUD_LAST_SYNC_AT] ?: ""
         )
+    }
+
+    suspend fun updateCloudSession(token: String, username: String, displayName: String) {
+        context.pangyiDataStore.edit {
+            it[Keys.CLOUD_AUTH_TOKEN] = token
+            it[Keys.CLOUD_USERNAME] = username
+            it[Keys.CLOUD_DISPLAY_NAME] = displayName
+        }
+    }
+
+    suspend fun clearCloudSession() {
+        context.pangyiDataStore.edit {
+            it[Keys.CLOUD_AUTH_TOKEN] = ""
+            it[Keys.CLOUD_USERNAME] = ""
+            it[Keys.CLOUD_DISPLAY_NAME] = ""
+        }
+    }
+
+    suspend fun updateCloudApiBaseUrl(url: String) {
+        val clean = url.trim().trimEnd('/').ifBlank { DEFAULT_CLOUD_API_BASE_URL }
+        context.pangyiDataStore.edit { it[Keys.CLOUD_API_BASE_URL] = clean }
+    }
+
+    suspend fun updateCloudLastSyncAt(isoTime: String) {
+        context.pangyiDataStore.edit { it[Keys.CLOUD_LAST_SYNC_AT] = isoTime }
     }
 
     suspend fun updateTheme(theme: AppThemePreference) {

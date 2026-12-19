@@ -27,11 +27,11 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.pangyi.android.core.AppPreferences
 import app.pangyi.android.core.AppPreferencesRepository
-import app.pangyi.android.core.LexiconStatus
 import app.pangyi.android.core.OfflineDataRepository
 import app.pangyi.android.core.RussianStressAnnotator
 import app.pangyi.android.core.RussianTtsManager
 import app.pangyi.android.core.SQLiteLexiconStore
+import app.pangyi.android.ui.account.AccountAndRankingScreen
 import app.pangyi.android.ui.alphabet.AlphabetDetailScreen
 import app.pangyi.android.ui.alphabet.AlphabetHomeScreen
 import app.pangyi.android.ui.alphabet.AlphabetQuizScreen
@@ -133,7 +133,8 @@ fun PangyiAppRoot(
                     },
                     onOpenAlphabet = { navController.navigate("alphabet") },
                     onOpenLearnTab = { navController.navigate(TopTab.LEARN.route) },
-                    onOpenReviewTab = { navController.navigate(TopTab.REVIEW.route) }
+                    onOpenReviewTab = { navController.navigate(TopTab.REVIEW.route) },
+                    onOpenAccountRanking = { navController.navigate("account_ranking") }
                 )
             }
 
@@ -151,7 +152,8 @@ fun PangyiAppRoot(
                     onOpenListening = { navController.navigate("listening") },
                     onOpenSpeaking = { navController.navigate("speaking") },
                     onOpenExams = { navController.navigate("exams") },
-                    onOpenTools = { tabIdx -> navController.navigate("tools?tab=$tabIdx") }
+                    onOpenTools = { tabIdx -> navController.navigate("tools?tab=$tabIdx") },
+                    onOpenAccountRanking = { navController.navigate("account_ranking") }
                 )
             }
 
@@ -160,7 +162,21 @@ fun PangyiAppRoot(
             }
 
             composable(TopTab.SETTINGS.route) {
-                SettingsScreen(prefs = prefs, prefsRepo = prefsRepo, lexiconStatus = lexiconStatus, tts = tts)
+                SettingsScreen(
+                    prefs = prefs,
+                    prefsRepo = prefsRepo,
+                    lexiconStatus = lexiconStatus,
+                    tts = tts,
+                    onOpenAccountRanking = { navController.navigate("account_ranking") }
+                )
+            }
+
+            composable("account_ranking") {
+                AccountAndRankingScreen(
+                    prefs = prefs,
+                    prefsRepo = prefsRepo,
+                    onBack = { navController.popBackStack() }
+                )
             }
 
             composable("translate") {

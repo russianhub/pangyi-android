@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Spellcheck
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import app.pangyi.android.core.AppPreferences
+import app.pangyi.android.core.CloudScoreCalculator
 import app.pangyi.android.core.EbbinghausEngine
 import app.pangyi.android.core.LexiconStatus
 import app.pangyi.android.core.OfflineDataRepository
@@ -69,7 +71,8 @@ fun StudyHomeScreen(
     onOpenDictionary: (String) -> Unit,
     onOpenAlphabet: () -> Unit,
     onOpenLearnTab: () -> Unit,
-    onOpenReviewTab: () -> Unit
+    onOpenReviewTab: () -> Unit,
+    onOpenAccountRanking: () -> Unit = {}
 ) {
     val haptic = LocalHapticFeedback.current
     var query by remember { mutableStateOf("") }
@@ -82,6 +85,9 @@ fun StudyHomeScreen(
     }
     val stats = remember(prefs.savedVocab, prefs.studyHeatmap) {
         EbbinghausEngine.computeDashboardStats(prefs.savedVocab, prefs.studyHeatmap)
+    }
+    val scoreSummary = remember(prefs.savedVocab, prefs.studyHeatmap) {
+        CloudScoreCalculator.compute(prefs)
     }
 
     Scaffold(
@@ -148,6 +154,67 @@ fun StudyHomeScreen(
                                 onOpenDictionary(recent)
                             },
                             label = { Text(recent) }
+                        )
+                    }
+                }
+            }
+
+            // Cross-platform Cloud Account & Live Leaderboard Banner
+            ElevatedCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        haptic.pangyiTap(prefs.hapticsEnabled)
+                        onOpenAccountRanking()
+                    },
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.elevatedCardColors(
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.EmojiEvents,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.tertiary
+                        )
+                        Column {
+                            Text(
+                                text = if (prefs.isCloudLoggedIn) {
+                                    "云账号：${prefs.cloudDisplayName.ifBlank { prefs.cloudUsername }} · 双端排行榜"
+                                } else {
+                                    "登录旁译云账号 · 与苹果版实时排行互通"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "当前战力 ${scoreSummary.score} 分 · 支持 🍎 iOS / 🤖 Android 跨端同步",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.tertiary
+                    ) {
+                        Text(
+                            text = if (prefs.isCloudLoggedIn) "看榜单" else "去登录",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onTertiary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
                 }
@@ -252,7 +319,7 @@ fun StudyHomeScreen(
                 )
                 QuickEntryCard(
                     title = "全能学习中心",
-                    subtitle = "15 大核心板块全离线就绪",
+                    subtitle = "16 大核心板块全离线就绪",
                     icon = Icons.Rounded.AutoStories,
                     modifier = Modifier.weight(1f),
                     onClick = onOpenLearnTab

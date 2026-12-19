@@ -17,10 +17,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -67,7 +69,8 @@ fun SettingsScreen(
     prefs: AppPreferences,
     prefsRepo: AppPreferencesRepository,
     lexiconStatus: LexiconStatus,
-    tts: RussianTtsManager
+    tts: RussianTtsManager,
+    onOpenAccountRanking: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -88,6 +91,46 @@ fun SettingsScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // Cloud Account & Cross-Platform Leaderboard Card
+            ElevatedCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.elevatedCardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                )
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (prefs.isCloudLoggedIn) {
+                            "旁译云账号：${prefs.cloudDisplayName.ifBlank { prefs.cloudUsername }}"
+                        } else {
+                            "旁译云账号 · 双端数据互通（iOS / Android）"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (prefs.isCloudLoggedIn) {
+                            "@${prefs.cloudUsername} 已连接 · 与苹果版实时共享排行榜积分与云端快照"
+                        } else {
+                            "注册或登录后可与 🍎 苹果版实时共享全服排行榜排名，并支持学习进度云端同步"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = {
+                            haptic.pangyiTap(prefs.hapticsEnabled)
+                            onOpenAccountRanking()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.EmojiEvents, contentDescription = null)
+                        Text(if (prefs.isCloudLoggedIn) " 打开云账号与双端排行榜" else " 登录 / 注册并查看双端排行榜")
+                    }
+                }
+            }
+
             // Offline Lexicon Status Card
             ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

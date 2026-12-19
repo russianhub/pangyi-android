@@ -65,7 +65,8 @@ fun LearningHubScreen(
     onOpenListening: () -> Unit,
     onOpenSpeaking: () -> Unit,
     onOpenExams: () -> Unit,
-    onOpenTools: (Int) -> Unit
+    onOpenTools: (Int) -> Unit,
+    onOpenAccountRanking: () -> Unit = {}
 ) {
     val haptic = LocalHapticFeedback.current
     var query by remember { mutableStateOf("") }
@@ -73,6 +74,13 @@ fun LearningHubScreen(
     val groups = listOf("全部", "核心词法", "听说读写", "考级与工具")
 
     val modules = listOf(
+        LearningModuleEntry(
+            title = "云账号 & 双端实时排行榜",
+            subtitle = "与苹果版（🍎 iOS）统一登录 · 积分排名实时互通 · 学习进度云端备份恢复",
+            badge = "双端互通",
+            group = "考级与工具",
+            onClick = onOpenAccountRanking
+        ),
         LearningModuleEntry(
             title = "俄语 33 字母系统",
             subtitle = "印刷/手写斜体同屏对照 · 连读领读 · 内置手写描红 · 10 题测验",
@@ -194,7 +202,7 @@ fun LearningHubScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text("学习中心 · 15 大核心板块全就绪", fontWeight = FontWeight.Bold) })
+            TopAppBar(title = { Text("学习中心 · 16 大核心板块全就绪", fontWeight = FontWeight.Bold) })
         }
     ) { padding ->
         LazyColumn(
@@ -218,7 +226,7 @@ fun LearningHubScreen(
                             }
                         }
                     },
-                    placeholder = { Text("快速直达任意学习板块（如：PDF、变格、听写、签名…）") },
+                    placeholder = { Text("快速直达任意学习板块（如：排行、PDF、变格、听写…）") },
                     shape = RoundedCornerShape(14.dp)
                 )
             }
