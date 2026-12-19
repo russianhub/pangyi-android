@@ -1,6 +1,7 @@
 package app.pangyi.android.ui.learn
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,26 +12,41 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pangyi.android.core.LexiconStatus
 import app.pangyi.android.core.OfflineDataRepository
+import app.pangyi.android.ui.components.pangyiTap
 
 private data class LearningModuleEntry(
     val title: String,
     val subtitle: String,
     val badge: String,
+    val group: String,
     val onClick: () -> Unit
 )
 
@@ -51,98 +67,130 @@ fun LearningHubScreen(
     onOpenExams: () -> Unit,
     onOpenTools: (Int) -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
+    var query by remember { mutableStateOf("") }
+    var selectedGroup by remember { mutableStateOf("全部") }
+    val groups = listOf("全部", "核心词法", "听说读写", "考级与工具")
+
     val modules = listOf(
         LearningModuleEntry(
             title = "俄语 33 字母系统",
-            subtitle = "印刷/手写斜体同屏对照 · 99 例词 · 10 题趣味测验",
+            subtitle = "印刷/手写斜体同屏对照 · 连读领读 · 内置手写描红 · 10 题测验",
             badge = "33 字母",
+            group = "核心词法",
             onClick = onOpenAlphabet
         ),
         LearningModuleEntry(
             title = "离线双语专业词典",
             subtitle = "SQLite FTS5 + 词形反查 · 当前可用 ${lexiconStatus.totalOfflineEntries} 词",
             badge = "21万+",
+            group = "核心词法",
             onClick = onOpenDictionary
         ),
         LearningModuleEntry(
             title = "智能离线辅译 · 直译 vs 意译对照",
-            subtitle = "红标重音开关 · 复制同步带重音 · 原速/0.7×慢读 · 地道意译库",
+            subtitle = "红标重音开关 · 复制同步带重音 · 10 组地道意译场景库",
             badge = "直译/意译",
+            group = "核心词法",
             onClick = onOpenTranslateCompare
         ),
         LearningModuleEntry(
             title = "四模式背词 & 词书中心",
             subtitle = "${offlineRepo.wordBooks.books.size} 套词书 · 闪卡 / 测验 / 🎧 随身听 / ⌨ 拼写默写",
             badge = "4 模式",
+            group = "核心词法",
             onClick = onOpenWordBooks
         ),
         LearningModuleEntry(
             title = "变格变位全表 & 全文重音标注",
             subtitle = "${offlineRepo.morphology.paradigms.size} 组变格全表 · 离线全文标红重音 · 30 题测验",
             badge = "全表+标注",
+            group = "核心词法",
             onClick = onOpenMorphology
         ),
         LearningModuleEntry(
             title = "俄语语法速查宝典",
-            subtitle = "${offlineRepo.grammar.lessons.size} 讲核心语法 · 中俄规则详解 · 随堂自测",
+            subtitle = "${offlineRepo.grammar.lessons.size} 讲核心语法 · 即时检索 · 中俄规则详解 · 随堂自测",
             badge = "${offlineRepo.grammar.lessons.size} 讲",
+            group = "核心词法",
             onClick = onOpenGrammar
         ),
         LearningModuleEntry(
             title = "离线双语精读 & 俄语时事",
-            subtitle = "${offlineRepo.reading.articles.size} 篇精读 + ${offlineRepo.reading.newsItems.size} 篇时事 · 盲听偷看 · 0.7× 慢读",
+            subtitle = "${offlineRepo.reading.articles.size} 篇精读 + ${offlineRepo.reading.newsItems.size} 篇时事 · 盲听偷看 · 原汁无重音切换",
             badge = "双语精读",
+            group = "听说读写",
             onClick = onOpenReading
         ),
         LearningModuleEntry(
             title = "俄语精听与听写训练",
-            subtitle = "${offlineRepo.listening.dialogues.size} 组情景对话 · 盲听听写 · ё/й/ь/ъ/щ 快捷键盘",
+            subtitle = "${offlineRepo.listening.dialogues.size} 组对话 · 逐词红绿核对 · 提示词 · ё/й/ь/ъ/щ 快捷键盘",
             badge = "听写纠错",
+            group = "听说读写",
             onClick = onOpenListening
         ),
         LearningModuleEntry(
             title = "口语情景对话（全文连播）",
-            subtitle = "${offlineRepo.speaking.scenarios.size} 大真实场景 · 全文连播 · 逐句 0.7× 跟读纠音",
+            subtitle = "${offlineRepo.speaking.scenarios.size} 大真实场景 · 盲练模式 · 连播高亮 · 0.7× 跟读",
             badge = "情景口语",
+            group = "听说读写",
             onClick = onOpenSpeaking
         ),
         LearningModuleEntry(
             title = "高考 / 专四俄语真题专区",
-            subtitle = "${offlineRepo.exams.questions.size} 道红标重音真题 · 智能错题本 · 原生 A4 PDF 导出",
+            subtitle = "${offlineRepo.exams.questions.size} 道真题 · 考场计时/乱序/无重音 · 持久化错题本 · A4 PDF",
             badge = "A4 PDF",
+            group = "考级与工具",
             onClick = onOpenExams
         ),
         LearningModuleEntry(
             title = "手写临摹画板 & 魔鬼手写词",
-            subtitle = "Canvas 斜体底纹临摹 · шиншилла 等魔鬼词 · 撤销清空",
-            badge = "画板临摹",
+            subtitle = "俄语四线三格底纹 · 自定义词临摹 · 笔触粗细切换",
+            badge = "四线三格",
+            group = "考级与工具",
             onClick = { onOpenTools(0) }
         ),
         LearningModuleEntry(
             title = "专属俄语花体签名名片",
             subtitle = "拼音自动俄语音译 · 花体签名 · 自我介绍整句试听分享",
             badge = "花体签名",
+            group = "考级与工具",
             onClick = { onOpenTools(1) }
         ),
         LearningModuleEntry(
             title = "词根词族 & 重音同形异义词",
             subtitle = "${offlineRepo.lexiconExtensions.homographs.size} 组同形词（за́мок/замо́к）+ ${offlineRepo.lexiconExtensions.rootFamilies.size} 组词根",
             badge = "深度词汇",
+            group = "考级与工具",
             onClick = { onOpenTools(2) }
         ),
         LearningModuleEntry(
             title = "智能辅学 · 斯拉夫五国语对照",
             subtitle = "${offlineRepo.assist.tutorQA.size} 条导师问答 + ${offlineRepo.assist.slavicPhrases.size} 组俄/波/捷/塞/保对照",
             badge = "辅学工具",
+            group = "考级与工具",
             onClick = { onOpenTools(3) }
         ),
         LearningModuleEntry(
             title = "影视对白词 & 分级拓展读物",
-            subtitle = "${offlineRepo.resources.filmWords.size} 个高频影视词 + ${offlineRepo.resources.libraryTexts.size} 篇双语读物",
+            subtitle = "${offlineRepo.resources.filmWords.size} 个高频影视词 + ${offlineRepo.resources.libraryTexts.size} 篇双语读物（逐段朗读）",
             badge = "拓展资源",
+            group = "听说读写",
             onClick = { onOpenTools(4) }
         )
     )
+
+    val filteredModules = remember(modules, query, selectedGroup) {
+        val q = query.trim().lowercase()
+        modules.filter { m ->
+            val matchGroup = selectedGroup == "全部" || m.group == selectedGroup
+            val matchQuery = q.isEmpty() ||
+                m.title.lowercase().contains(q) ||
+                m.subtitle.lowercase().contains(q) ||
+                m.badge.lowercase().contains(q)
+            matchGroup && matchQuery
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -156,11 +204,49 @@ fun LearningHubScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(modules) { m ->
+            item {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "清空")
+                            }
+                        }
+                    },
+                    placeholder = { Text("快速直达任意学习板块（如：PDF、变格、听写、签名…）") },
+                    shape = RoundedCornerShape(14.dp)
+                )
+            }
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    groups.forEach { g ->
+                        FilterChip(
+                            selected = selectedGroup == g,
+                            onClick = {
+                                haptic.pangyiTap(true)
+                                selectedGroup = g
+                            },
+                            label = { Text(g) }
+                        )
+                    }
+                }
+            }
+            items(filteredModules) { m ->
                 ElevatedCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(onClick = m.onClick),
+                        .clickable {
+                            haptic.pangyiTap(true)
+                            m.onClick()
+                        },
                     shape = RoundedCornerShape(16.dp)
                 ) {
                     Row(
