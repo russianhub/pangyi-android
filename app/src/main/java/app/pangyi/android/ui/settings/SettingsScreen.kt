@@ -1,6 +1,8 @@
 package app.pangyi.android.ui.settings
 
 import android.os.Build
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,20 +14,36 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pangyi.android.core.AppFontScalePreference
@@ -33,9 +51,13 @@ import app.pangyi.android.core.AppPreferences
 import app.pangyi.android.core.AppPreferencesRepository
 import app.pangyi.android.core.AppThemePreference
 import app.pangyi.android.core.EbbinghausIntensity
+import app.pangyi.android.core.ExportUtils
 import app.pangyi.android.core.LexiconStatus
+import app.pangyi.android.core.PangyiBackupCodec
 import app.pangyi.android.core.RussianTtsManager
 import app.pangyi.android.ui.components.StressedRussianText
+import app.pangyi.android.ui.components.pangyiConfirm
+import app.pangyi.android.ui.components.pangyiTap
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -48,6 +70,10 @@ fun SettingsScreen(
     tts: RussianTtsManager
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    var showImportBox by remember { mutableStateOf(false) }
+    var importJsonText by remember { mutableStateOf("") }
 
     Scaffold(
         topBar = {
@@ -76,6 +102,90 @@ fun SettingsScreen(
                 }
             }
 
+            // Learning Data Backup & Restore (Android Power Feature)
+            ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("学习数据全景 · 一键备份与恢复", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        "生词本 ${prefs.savedVocab.size} 词 · 打卡 ${prefs.studyHeatmap.size} 天 · 错题本 ${prefs.examWrongIds.size} 题 · 搜索历史 ${prefs.recentSearches.size} 条",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(
+                            onClick = {
+                                haptic.pangyiConfirm(prefs.hapticsEnabled)
+                                val backup = PangyiBackupCodec.encode(prefs)
+                                ExportUtils.copyText(context, "旁译俄语数据备份", backup)
+                                Toast.makeText(context, "已复制全量学习数据 JSON 备份", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = null)
+                            Text(" 复制备份")
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                haptic.pangyiTap(prefs.hapticsEnabled)
+                                val backup = PangyiBackupCodec.encode(prefs)
+                                ExportUtils.sharePlainText(context, "旁译俄语学习数据备份 JSON", backup)
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Share, contentDescription = null)
+                            Text(" 导出分享")
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            haptic.pangyiTap(prefs.hapticsEnabled)
+                            showImportBox = !showImportBox
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null)
+                        Text(if (showImportBox) " 收起恢复面板" else " 从 JSON 备份恢复学习数据")
+                    }
+                    AnimatedVisibility(visible = showImportBox) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = importJsonText,
+                                onValueChange = { importJsonText = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                minLines = 3,
+                                maxLines = 6,
+                                placeholder = { Text("粘贴此前导出的旁译俄语 JSON 备份文本…") }
+                            )
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        val res = prefsRepo.importBackupJson(importJsonText)
+                                        if (res.isSuccess) {
+                                            val payload = res.getOrNull()!!
+                                            haptic.pangyiConfirm(prefs.hapticsEnabled)
+                                            importJsonText = ""
+                                            showImportBox = false
+                                            Toast.makeText(
+                                                context,
+                                                "恢复成功：${payload.savedVocab.size} 生词 / ${payload.studyHeatmap.size} 天打卡",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        } else {
+                                            haptic.pangyiTap(prefs.hapticsEnabled)
+                                            Toast.makeText(context, "JSON 格式校验失败，请检查备份内容", Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                },
+                                enabled = importJsonText.isNotBlank(),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("校验并恢复数据")
+                            }
+                        }
+                    }
+                }
+            }
+
             // Appearance & Dynamic Color
             Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -84,7 +194,10 @@ fun SettingsScreen(
                         AppThemePreference.entries.forEach { mode ->
                             FilterChip(
                                 selected = prefs.theme == mode,
-                                onClick = { scope.launch { prefsRepo.updateTheme(mode) } },
+                                onClick = {
+                                    haptic.pangyiTap(prefs.hapticsEnabled)
+                                    scope.launch { prefsRepo.updateTheme(mode) }
+                                },
                                 label = { Text(mode.titleZh) }
                             )
                         }
@@ -94,7 +207,10 @@ fun SettingsScreen(
                         SettingSwitchRow(
                             title = "Material You 动态壁纸取色（安卓专属）",
                             checked = prefs.dynamicColor,
-                            onCheckedChange = { scope.launch { prefsRepo.updateDynamicColor(it) } }
+                            onCheckedChange = {
+                                haptic.pangyiTap(prefs.hapticsEnabled)
+                                scope.launch { prefsRepo.updateDynamicColor(it) }
+                            }
                         )
                     }
 
@@ -102,7 +218,10 @@ fun SettingsScreen(
                         AppFontScalePreference.entries.forEach { scale ->
                             FilterChip(
                                 selected = prefs.fontScale == scale,
-                                onClick = { scope.launch { prefsRepo.updateFontScale(scale) } },
+                                onClick = {
+                                    haptic.pangyiTap(prefs.hapticsEnabled)
+                                    scope.launch { prefsRepo.updateFontScale(scale) }
+                                },
                                 label = { Text(scale.titleZh) }
                             )
                         }
@@ -118,7 +237,10 @@ fun SettingsScreen(
                     SettingSwitchRow(
                         title = "全局红色重音高亮",
                         checked = prefs.showStressHighlights,
-                        onCheckedChange = { scope.launch { prefsRepo.updateShowStress(it) } }
+                        onCheckedChange = {
+                            haptic.pangyiTap(prefs.hapticsEnabled)
+                            scope.launch { prefsRepo.updateShowStress(it) }
+                        }
                     )
                     StressedRussianText(
                         text = "效果预览：университе́т · здра́вствуйте · хорошо́",
@@ -129,12 +251,18 @@ fun SettingsScreen(
                     SettingSwitchRow(
                         title = "翻卡自动朗读",
                         checked = prefs.autoSpeakOnFlip,
-                        onCheckedChange = { scope.launch { prefsRepo.updateAutoSpeak(it) } }
+                        onCheckedChange = {
+                            haptic.pangyiTap(prefs.hapticsEnabled)
+                            scope.launch { prefsRepo.updateAutoSpeak(it) }
+                        }
                     )
                     SettingSwitchRow(
                         title = "交互触感反馈",
                         checked = prefs.hapticsEnabled,
-                        onCheckedChange = { scope.launch { prefsRepo.updateHaptics(it) } }
+                        onCheckedChange = {
+                            haptic.pangyiTap(it)
+                            scope.launch { prefsRepo.updateHaptics(it) }
+                        }
                     )
 
                     Text("默认朗读语速：${"%.2f".format(prefs.speechRate)}×", style = MaterialTheme.typography.bodyMedium)
@@ -152,7 +280,10 @@ fun SettingsScreen(
                         EbbinghausIntensity.entries.forEach { level ->
                             FilterChip(
                                 selected = prefs.ebbinghausIntensity == level,
-                                onClick = { scope.launch { prefsRepo.updateEbbinghausIntensity(level) } },
+                                onClick = {
+                                    haptic.pangyiTap(prefs.hapticsEnabled)
+                                    scope.launch { prefsRepo.updateEbbinghausIntensity(level) }
+                                },
                                 label = { Text(level.titleZh) }
                             )
                         }
@@ -166,6 +297,20 @@ fun SettingsScreen(
                         },
                         valueRange = 5f..100f
                     )
+
+                    OutlinedButton(
+                        onClick = {
+                            haptic.pangyiTap(prefs.hapticsEnabled)
+                            scope.launch {
+                                prefsRepo.resetDisplayPreferences()
+                                Toast.makeText(context, "已恢复默认显示与朗读设置（学习记录已保留）", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null)
+                        Text(" 恢复默认偏好（保留学习记录）")
+                    }
                 }
             }
 

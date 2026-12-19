@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -47,6 +48,56 @@ data class AppPreferences(
     val recentSearches: List<String> = emptyList(),
     val examWrongIds: List<String> = emptyList()
 )
+
+@Serializable
+data class PangyiBackupPayload(
+    val schemaVersion: Int = 1,
+    val theme: String = AppThemePreference.SYSTEM.name,
+    val dynamicColor: Boolean = false,
+    val showStressHighlights: Boolean = true,
+    val fontScale: String = AppFontScalePreference.STANDARD.name,
+    val speechRate: Double = 0.90,
+    val autoSpeakOnFlip: Boolean = true,
+    val hapticsEnabled: Boolean = true,
+    val ebbinghausIntensity: String = EbbinghausIntensity.STANDARD.name,
+    val dailyReviewGoal: Int = 15,
+    val savedVocab: List<SavedVocabItem> = emptyList(),
+    val studyHeatmap: Map<Long, Int> = emptyMap(),
+    val recentSearches: List<String> = emptyList(),
+    val examWrongIds: List<String> = emptyList()
+)
+
+object PangyiBackupCodec {
+    private val codecJson = Json {
+        ignoreUnknownKeys = true
+        prettyPrint = true
+        encodeDefaults = true
+    }
+
+    fun encode(prefs: AppPreferences): String {
+        val payload = PangyiBackupPayload(
+            schemaVersion = 1,
+            theme = prefs.theme.name,
+            dynamicColor = prefs.dynamicColor,
+            showStressHighlights = prefs.showStressHighlights,
+            fontScale = prefs.fontScale.name,
+            speechRate = prefs.speechRate,
+            autoSpeakOnFlip = prefs.autoSpeakOnFlip,
+            hapticsEnabled = prefs.hapticsEnabled,
+            ebbinghausIntensity = prefs.ebbinghausIntensity.name,
+            dailyReviewGoal = prefs.dailyReviewGoal,
+            savedVocab = prefs.savedVocab,
+            studyHeatmap = prefs.studyHeatmap,
+            recentSearches = prefs.recentSearches,
+            examWrongIds = prefs.examWrongIds
+        )
+        return codecJson.encodeToString(payload)
+    }
+
+    fun decode(rawJson: String): Result<PangyiBackupPayload> = runCatching {
+        codecJson.decodeFromString<PangyiBackupPayload>(rawJson.trim())
+    }
+}
 
 class AppPreferencesRepository(private val context: Context) {
     private val json = Json { ignoreUnknownKeys = true }
@@ -139,6 +190,41 @@ class AppPreferencesRepository(private val context: Context) {
 
     suspend fun updateDailyGoal(goal: Int) {
         context.pangyiDataStore.edit { it[Keys.DAILY_GOAL] = goal.coerceIn(5, 100) }
+    }
+
+    suspend fun resetDisplayPreferences() {
+        context.pangyiDataStore.edit {
+            it[Keys.THEME] = AppThemePreference.SYSTEM.name
+            it[Keys.DYNAMIC_COLOR] = false
+            it[Keys.SHOW_STRESS] = true
+            it[Keys.FONT_SCALE] = AppFontScalePreference.STANDARD.name
+            it[Keys.SPEECH_RATE] = 0.90
+            it[Keys.AUTO_SPEAK] = true
+            it[Keys.HAPTICS] = true
+            it[Keys.EBBINGHAUS] = EbbinghausIntensity.STANDARD.name
+            it[Keys.DAILY_GOAL] = 15
+        }
+    }
+
+    suspend fun importBackupJson(rawJson: String): Result<PangyiBackupPayload> {
+        val parsed = PangyiBackupCodec.decode(rawJson)
+        val payload = parsed.getOrElse { return Result.failure(it) }
+        context.pangyiDataStore.edit { prefs ->
+            prefs[Keys.THEME] = runCatching { AppThemePreference.valueOf(payload.theme) }.getOrDefault(AppThemePreference.SYSTEM).name
+            prefs[Keys.DYNAMIC_COLOR] = payload.dynamicColor
+            prefs[Keys.SHOW_STRESS] = payload.showStressHighlights
+            prefs[Keys.FONT_SCALE] = runCatching { AppFontScalePreference.valueOf(payload.fontScale) }.getOrDefault(AppFontScalePreference.STANDARD).name
+            prefs[Keys.SPEECH_RATE] = payload.speechRate.coerceIn(0.65, 1.15)
+            prefs[Keys.AUTO_SPEAK] = payload.autoSpeakOnFlip
+            prefs[Keys.HAPTICS] = payload.hapticsEnabled
+            prefs[Keys.EBBINGHAUS] = runCatching { EbbinghausIntensity.valueOf(payload.ebbinghausIntensity) }.getOrDefault(EbbinghausIntensity.STANDARD).name
+            prefs[Keys.DAILY_GOAL] = payload.dailyReviewGoal.coerceIn(5, 100)
+            prefs[Keys.SAVED_VOCAB] = json.encodeToString(payload.savedVocab)
+            prefs[Keys.HEATMAP] = json.encodeToString(payload.studyHeatmap)
+            prefs[Keys.RECENT_SEARCHES] = json.encodeToString(payload.recentSearches.take(12))
+            prefs[Keys.EXAM_WRONG_IDS] = json.encodeToString(payload.examWrongIds)
+        }
+        return Result.success(payload)
     }
 
     suspend fun addRecentSearch(query: String) {
