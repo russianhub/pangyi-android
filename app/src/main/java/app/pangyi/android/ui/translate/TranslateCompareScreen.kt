@@ -1,5 +1,8 @@
 package app.pangyi.android.ui.translate
 
+import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,7 +16,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -24,6 +31,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -39,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pangyi.android.core.AppPreferences
@@ -50,6 +59,8 @@ import app.pangyi.android.core.RussianTtsManager
 import app.pangyi.android.core.SQLiteLexiconStore
 import app.pangyi.android.ui.components.RussianSpeakControls
 import app.pangyi.android.ui.components.StressedRussianText
+import app.pangyi.android.ui.components.pangyiConfirm
+import app.pangyi.android.ui.components.pangyiTap
 import kotlinx.coroutines.launch
 
 private data class LiteralIdiomaticPair(
@@ -95,13 +106,47 @@ private val curatedPairs = listOf(
         literalRu = "Отда́й э́то де́ло мне для обрабо́тки.",
         idiomaticRu = "Я возьму́ э́то на себя́.",
         noteZh = "「взять на себя」意为「由我来承担/负责」，简洁干练。"
+    ),
+    LiteralIdiomaticPair(
+        sceneZh = "交通问路",
+        sourceZh = "请问地铁站怎么走？",
+        literalRu = "Спра́шиваю, как идти́ ста́нция метро́?",
+        idiomaticRu = "Подскажи́те, пожа́луйста, как пройти́ к метро́?",
+        noteZh = "问路时用「Подскажите, пожалуйста（请指点一下）」比「Скажите」更柔和礼貌。"
+    ),
+    LiteralIdiomaticPair(
+        sceneZh = "表达感谢",
+        sourceZh = "太谢谢你帮大忙了！",
+        literalRu = "О́чень спаси́бо ты помо́г больша́я по́мощь!",
+        idiomaticRu = "Огро́мное спаси́бо, вы меня́ о́чень выру́чили!",
+        noteZh = "「выручить」意为「解围、帮了大忙」，是俄语中极高频的感谢表达。"
+    ),
+    LiteralIdiomaticPair(
+        sceneZh = "道歉缓和",
+        sourceZh = "真不好意思，我迟到了。",
+        literalRu = "Пло́хое чу́вство, я опозда́л.",
+        idiomaticRu = "Прости́те за опозда́ние, я задержáлся.",
+        noteZh = "用「Простите за опоздание」或「Извините, что заставил ждать」更符合俄语礼仪。"
+    ),
+    LiteralIdiomaticPair(
+        sceneZh = "天气闲聊",
+        sourceZh = "今天外面冷得要命。",
+        literalRu = "Сего́дня на у́лице хо́лодно до сме́рти.",
+        idiomaticRu = "Сего́дня на у́лице ужа́сный моро́з!",
+        noteZh = "形容刺骨严寒时，俄语常用「ужасный мороз / собачий холод」。"
+    ),
+    LiteralIdiomaticPair(
+        sceneZh = "告别祝福",
+        sourceZh = "一路平安，到了发个消息。",
+        literalRu = "Всю доро́гу мир, прие́хал — напиши́.",
+        idiomaticRu = "Счастли́вого пути́! Напиши́, как доберёшься.",
+        noteZh = "「Счастливого пути!」是一路顺风的标准祝福，「как доберёшься」意为「等你平安抵达」。"
     )
 )
 
 /**
- * Mirrors pangyi-ios PR #36:
- * 1. Smart Assist Offline Translation with red-stress toggle, copy-with-stress, normal & 0.7x slow TTS.
- * 2. Literal vs Idiomatic (直译 vs 意译) comparison with normal/0.7x TTS & one-tap copy idiomatic.
+ * Mirrors pangyi-ios PR #36 and expands it with 10 curated idiom pairs, scene filters,
+ * quick samples, token-level TTS, share export, and global haptics.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -113,19 +158,36 @@ fun TranslateCompareScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     var tab by remember { mutableIntStateOf(0) } // 0=智能离线辅译, 1=直译 vs 意译对照
     var inputText by remember { mutableStateOf("Я изучаю русский язык и хочу говорить свободно.") }
     var showStressInResult by remember { mutableStateOf(true) }
     var annotatedResult by remember { mutableStateOf("") }
     var tokenMatches by remember { mutableStateOf<List<Pair<String, Lexeme?>>>(emptyList()) }
+    var selectedScene by remember { mutableStateOf("全部") }
+
+    val quickSamples = remember {
+        listOf(
+            "学习俄语" to "Я изучаю русский язык и хочу говорить свободно.",
+            "旅行问路" to "Подскажите, пожалуйста, где находится ближайшая станция метро?",
+            "中文查俄" to "图书馆"
+        )
+    }
+    val scenes = remember { listOf("全部") + curatedPairs.map { it.sceneZh }.distinct() }
+    val filteredPairs = remember(selectedScene) {
+        if (selectedScene == "全部") curatedPairs else curatedPairs.filter { it.sceneZh == selectedScene }
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("智能辅译 · 直译与意译对照", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = {
+                        haptic.pangyiTap(prefs.hapticsEnabled)
+                        onBack()
+                    }) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
                     }
                 }
@@ -141,17 +203,47 @@ fun TranslateCompareScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text("智能离线辅译") })
-                FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text("直译 vs 意译对照") })
+                FilterChip(
+                    selected = tab == 0,
+                    onClick = { haptic.pangyiTap(prefs.hapticsEnabled); tab = 0 },
+                    label = { Text("智能离线辅译") }
+                )
+                FilterChip(
+                    selected = tab == 1,
+                    onClick = { haptic.pangyiTap(prefs.hapticsEnabled); tab = 1 },
+                    label = { Text("直译 vs 意译 (${curatedPairs.size})") }
+                )
             }
 
             if (tab == 0) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    quickSamples.forEach { (label, text) ->
+                        AssistChip(
+                            onClick = {
+                                haptic.pangyiTap(prefs.hapticsEnabled)
+                                inputText = text
+                            },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+
                 OutlinedTextField(
                     value = inputText,
                     onValueChange = { inputText = it },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 3,
-                    label = { Text("输入俄语或中文短句进行离线拆解与标重音") }
+                    label = { Text("输入俄语或中文短句进行离线拆解与标重音") },
+                    trailingIcon = {
+                        if (inputText.isNotEmpty()) {
+                            IconButton(onClick = { inputText = ""; annotatedResult = ""; tokenMatches = emptyList() }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "清空")
+                            }
+                        }
+                    }
                 )
 
                 Row(
@@ -159,12 +251,19 @@ fun TranslateCompareScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("结果开启离线红色重音标注（复制同步带重音）", style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = showStressInResult, onCheckedChange = { showStressInResult = it })
+                    Text("结果开启离线红色重音标注（复制同步带重音）", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = showStressInResult,
+                        onCheckedChange = {
+                            haptic.pangyiTap(prefs.hapticsEnabled)
+                            showStressInResult = it
+                        }
+                    )
                 }
 
                 Button(
                     onClick = {
+                        haptic.pangyiConfirm(prefs.hapticsEnabled)
                         scope.launch {
                             val isRu = RussianTextProcessor.containsCyrillic(inputText)
                             if (isRu) {
@@ -195,37 +294,89 @@ fun TranslateCompareScreen(
                                 style = MaterialTheme.typography.titleLarge
                             )
                             RussianSpeakControls(
-                                onSpeakNormal = { tts.speak(displayed, prefs.speechRate.toFloat(), false) },
-                                onSpeakSlow = { tts.speak(displayed, prefs.speechRate.toFloat(), true) }
+                                onSpeakNormal = {
+                                    haptic.pangyiTap(prefs.hapticsEnabled)
+                                    tts.speak(displayed, prefs.speechRate.toFloat(), false)
+                                },
+                                onSpeakSlow = {
+                                    haptic.pangyiTap(prefs.hapticsEnabled)
+                                    tts.speak(displayed, prefs.speechRate.toFloat(), true)
+                                }
                             )
-                            FilledTonalButton(onClick = { ExportUtils.copyText(context, "旁译结果", displayed) }) {
-                                Icon(Icons.Rounded.ContentCopy, contentDescription = null)
-                                Text(if (showStressInResult) " 复制（含重音符号）" else " 复制纯文本")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        haptic.pangyiConfirm(prefs.hapticsEnabled)
+                                        ExportUtils.copyText(context, "旁译结果", displayed)
+                                        Toast.makeText(context, "已复制到剪贴板", Toast.LENGTH_SHORT).show()
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Rounded.ContentCopy, contentDescription = null)
+                                    Text(if (showStressInResult) " 复制带重音" else " 复制纯文本")
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        haptic.pangyiTap(prefs.hapticsEnabled)
+                                        ExportUtils.sharePlainText(context, "旁译俄语辅译结果", displayed)
+                                    },
+                                    modifier = Modifier.weight(0.8f)
+                                ) {
+                                    Icon(Icons.Rounded.Share, contentDescription = null)
+                                    Text(" 分享")
+                                }
                             }
                         }
                     }
                 }
 
                 if (tokenMatches.isNotEmpty()) {
-                    Text("21 万离线词库逐词释义", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("21 万离线词库逐词释义（点按卡片可跟读）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     tokenMatches.forEach { (tok, lex) ->
+                        val wordToSpeak = lex?.lemma ?: tok
                         Card(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                haptic.pangyiTap(prefs.hapticsEnabled)
+                                tts.speak(wordToSpeak, prefs.speechRate.toFloat(), false)
+                            },
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
                         ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                StressedRussianText(
-                                    text = lex?.stress?.ifBlank { lex.lemma } ?: tok,
-                                    prefs = prefs,
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                                )
-                                Text(lex?.gloss ?: "未收录或专有名词", style = MaterialTheme.typography.bodyMedium)
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    StressedRussianText(
+                                        text = lex?.stress?.ifBlank { lex.lemma } ?: tok,
+                                        prefs = prefs,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                    )
+                                    Text(lex?.gloss ?: "未收录或专有名词", style = MaterialTheme.typography.bodyMedium)
+                                }
+                                Icon(Icons.Rounded.VolumeUp, contentDescription = "朗读", tint = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
                 }
             } else {
-                curatedPairs.forEach { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    scenes.forEach { scene ->
+                        FilterChip(
+                            selected = selectedScene == scene,
+                            onClick = {
+                                haptic.pangyiTap(prefs.hapticsEnabled)
+                                selectedScene = scene
+                            },
+                            label = { Text(scene) }
+                        )
+                    }
+                }
+
+                filteredPairs.forEach { pair ->
                     ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("${pair.sceneZh} · 中文原意：${pair.sourceZh}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -239,12 +390,41 @@ fun TranslateCompareScreen(
                             )
                             Text(pair.noteZh, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             RussianSpeakControls(
-                                onSpeakNormal = { tts.speak(pair.idiomaticRu, prefs.speechRate.toFloat(), false) },
-                                onSpeakSlow = { tts.speak(pair.idiomaticRu, prefs.speechRate.toFloat(), true) }
+                                onSpeakNormal = {
+                                    haptic.pangyiTap(prefs.hapticsEnabled)
+                                    tts.speak(pair.idiomaticRu, prefs.speechRate.toFloat(), false)
+                                },
+                                onSpeakSlow = {
+                                    haptic.pangyiTap(prefs.hapticsEnabled)
+                                    tts.speak(pair.idiomaticRu, prefs.speechRate.toFloat(), true)
+                                }
                             )
-                            FilledTonalButton(onClick = { ExportUtils.copyText(context, "地道意译", pair.idiomaticRu) }) {
-                                Icon(Icons.Rounded.ContentCopy, contentDescription = null)
-                                Text(" 一键复制意译")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        haptic.pangyiConfirm(prefs.hapticsEnabled)
+                                        ExportUtils.copyText(context, "地道意译", pair.idiomaticRu)
+                                        Toast.makeText(context, "已复制地道意译", Toast.LENGTH_SHORT).show()
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Rounded.ContentCopy, contentDescription = null)
+                                    Text(" 复制意译")
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        haptic.pangyiTap(prefs.hapticsEnabled)
+                                        ExportUtils.sharePlainText(
+                                            context,
+                                            "地道俄语：${pair.sourceZh}",
+                                            "${pair.sourceZh}\n地道俄语：${pair.idiomaticRu}\n解析：${pair.noteZh}"
+                                        )
+                                    },
+                                    modifier = Modifier.weight(0.8f)
+                                ) {
+                                    Icon(Icons.Rounded.Share, contentDescription = null)
+                                    Text(" 分享")
+                                }
                             }
                         }
                     }

@@ -1,0 +1,57 @@
+name: Release Flagship Android APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Bundle pre-installed 210K RU-ZH & 98K ZH-RU offline SQLite lexicon packs
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/assets/lexicon
+          curl -fSL --retry 3 "https://github.com/russianhub/pangyi-ios/releases/download/lexicon-v2/pangyi-ru-210k-v2.sqlite" \
+            -o app/src/main/assets/lexicon/pangyi-ru-210k-v2.sqlite
+          curl -fSL --retry 3 "https://github.com/russianhub/pangyi-ios/releases/download/lexicon-v2/pangyi-zh-ru-v2.sqlite" \
+            -o app/src/main/assets/lexicon/pangyi-zh-ru-v2.sqlite
+
+      - name: Run full unit test suite
+        run: gradle testDebugUnitTest --stacktrace
+
+      - name: Build Flagship APK & SHA-256 Checksum
+        run: |
+          gradle assembleDebug --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk Pangyi-Android-Flagship.apk
+          sha256sum Pangyi-Android-Flagship.apk > Pangyi-Android-Flagship.apk.sha256
+          cat Pangyi-Android-Flagship.apk.sha256
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            Pangyi-Android-Flagship.apk
+            Pangyi-Android-Flagship.apk.sha256
