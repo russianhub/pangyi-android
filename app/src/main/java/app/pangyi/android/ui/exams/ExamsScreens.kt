@@ -19,6 +19,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -35,13 +37,16 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -50,9 +55,11 @@ import app.pangyi.android.core.AppPreferences
 import app.pangyi.android.core.AppPreferencesRepository
 import app.pangyi.android.core.ExamQuestion
 import app.pangyi.android.core.ExportUtils
+import app.pangyi.android.core.RussianTextProcessor
 import app.pangyi.android.ui.components.StressedRussianText
 import app.pangyi.android.ui.components.pangyiConfirm
 import app.pangyi.android.ui.components.pangyiTap
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -70,23 +77,49 @@ fun ExamsScreen(
     val examTypes = remember(questions) { listOf("全部") + questions.map { it.examType }.distinct() }
     var selectedType by remember { mutableStateOf("全部") }
     var wrongOnlyMode by remember { mutableStateOf(false) }
+    var shuffleSeed by remember { mutableIntStateOf(0) }
+    var showStress by remember { mutableStateOf(true) }
+    var timedMode by remember { mutableStateOf(false) }
+    var elapsedSec by remember { mutableIntStateOf(0) }
+    var sessionAnswered by remember { mutableIntStateOf(0) }
+    var sessionCorrect by remember { mutableIntStateOf(0) }
+    var streak by remember { mutableIntStateOf(0) }
 
     val wrongIds = remember(prefs.examWrongIds) { prefs.examWrongIds.toSet() }
 
-    val activePool = remember(questions, selectedType, wrongOnlyMode, wrongIds) {
+    val activePool = remember(questions, selectedType, wrongOnlyMode, wrongIds, shuffleSeed) {
         val base = if (selectedType == "全部") questions else questions.filter { it.examType == selectedType }
-        if (wrongOnlyMode) base.filter { it.id in wrongIds } else base
+        val filtered = if (wrongOnlyMode) base.filter { it.id in wrongIds } else base
+        if (shuffleSeed == 0) filtered else filtered.shuffled(kotlin.random.Random(shuffleSeed))
     }
 
     var idx by remember { mutableIntStateOf(0) }
     var picked by remember { mutableStateOf<Int?>(null) }
+
+    LaunchedEffect(timedMode) {
+        if (timedMode) {
+            while (timedMode) {
+                delay(1000L)
+                elapsedSec++
+            }
+        }
+    }
+
+    val formattedTime = remember(elapsedSec) {
+        val m = elapsedSec / 60
+        val s = elapsedSec % 60
+        "%02d:%02d".format(m, s)
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("高考 / 专四俄语专区（${questions.size} 题）", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = {
+                        haptic.pangyiTap(prefs.hapticsEnabled)
+                        onBack()
+                    }) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
                     }
                 },
@@ -124,20 +157,67 @@ fun ExamsScreen(
                 examTypes.forEach { t ->
                     FilterChip(
                         selected = selectedType == t && !wrongOnlyMode,
-                        onClick = { selectedType = t; wrongOnlyMode = false; idx = 0; picked = null },
+                        onClick = {
+                            haptic.pangyiTap(prefs.hapticsEnabled)
+                            selectedType = t
+                            wrongOnlyMode = false
+                            idx = 0
+                            picked = null
+                        },
                         label = { Text(t) }
                     )
                 }
                 FilterChip(
                     selected = wrongOnlyMode,
-                    onClick = { wrongOnlyMode = !wrongOnlyMode; idx = 0; picked = null },
+                    onClick = {
+                        haptic.pangyiTap(prefs.hapticsEnabled)
+                        wrongOnlyMode = !wrongOnlyMode
+                        idx = 0
+                        picked = null
+                    },
                     label = { Text("错题本 (${wrongIds.size})") }
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = timedMode,
+                    onClick = {
+                        haptic.pangyiTap(prefs.hapticsEnabled)
+                        timedMode = !timedMode
+                        if (timedMode) elapsedSec = 0
+                    },
+                    leadingIcon = { Icon(Icons.Rounded.Timer, contentDescription = null) },
+                    label = { Text(if (timedMode) "考场计时 $formattedTime" else "考场计时") }
+                )
+                FilterChip(
+                    selected = shuffleSeed > 0,
+                    onClick = {
+                        haptic.pangyiTap(prefs.hapticsEnabled)
+                        shuffleSeed = if (shuffleSeed == 0) (System.currentTimeMillis() % 100000).toInt().coerceAtLeast(1) else 0
+                        idx = 0
+                        picked = null
+                    },
+                    leadingIcon = { Icon(Icons.Rounded.Shuffle, contentDescription = null) },
+                    label = { Text(if (shuffleSeed > 0) "随机乱序：开" else "顺序刷题") }
+                )
+                FilterChip(
+                    selected = !showStress,
+                    onClick = {
+                        haptic.pangyiTap(prefs.hapticsEnabled)
+                        showStress = !showStress
+                    },
+                    label = { Text(if (showStress) "红标重音" else "考场无重音") }
                 )
             }
 
             if (wrongIds.isNotEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(onClick = {
+                        haptic.pangyiTap(prefs.hapticsEnabled)
                         val md = buildString {
                             appendLine("# 旁译俄语 · 考试错题复盘（共 ${wrongIds.size} 题）\n")
                             questions.filter { it.id in wrongIds }.forEachIndexed { i, q ->
@@ -173,23 +253,40 @@ fun ExamsScreen(
                 return@Column
             }
 
-            val q = activePool[idx % activePool.size]
+            val safeIdx = ((idx % activePool.size) + activePool.size) % activePool.size
+            val q = activePool[safeIdx]
+            val accuracy = if (sessionAnswered == 0) 0 else ((sessionCorrect * 100f) / sessionAnswered).toInt()
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "第 ${safeIdx + 1} / ${activePool.size} 题 · ${q.paperLabelZh}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (sessionAnswered > 0) {
+                    Text(
+                        text = "正确率 $accuracy% · 连胜 $streak",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+            }
             LinearProgressIndicator(
-                progress = { ((idx % activePool.size) + 1f) / activePool.size },
-                modifier = Modifier.fillMaxWidth()
-            )
-            Text(
-                text = "第 ${(idx % activePool.size) + 1} / ${activePool.size} 题 · ${q.paperLabelZh} · ${q.topicZh}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary
+                progress = { (safeIdx + 1f) / activePool.size },
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(4.dp))
             )
 
             ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(q.promptZh, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("${q.topicZh} · ${q.promptZh}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     if (q.promptRu.isNotBlank()) {
                         StressedRussianText(
-                            text = q.promptRu,
+                            text = if (showStress) q.promptRu else RussianTextProcessor.stripStress(q.promptRu),
                             prefs = prefs,
                             style = MaterialTheme.typography.titleLarge
                         )
@@ -204,11 +301,20 @@ fun ExamsScreen(
                     oIdx == picked -> MaterialTheme.colorScheme.errorContainer
                     else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                 }
+                val optText = if (showStress) opt else RussianTextProcessor.stripStress(opt)
                 Card(
                     modifier = Modifier.fillMaxWidth().clickable(enabled = picked == null) {
                         picked = oIdx
+                        sessionAnswered++
                         val isCorrect = oIdx == q.correctIndex
-                        if (isCorrect) haptic.pangyiConfirm(prefs.hapticsEnabled) else haptic.pangyiTap(prefs.hapticsEnabled)
+                        if (isCorrect) {
+                            sessionCorrect++
+                            streak++
+                            haptic.pangyiConfirm(prefs.hapticsEnabled)
+                        } else {
+                            streak = 0
+                            haptic.pangyiTap(prefs.hapticsEnabled)
+                        }
                         scope.launch {
                             if (!isCorrect) {
                                 prefsRepo.recordExamWrong(q.id)
@@ -222,7 +328,7 @@ fun ExamsScreen(
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     StressedRussianText(
-                        text = "${'A' + oIdx}. $opt",
+                        text = "${'A' + oIdx}. $optText",
                         prefs = prefs,
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.padding(14.dp)
@@ -234,9 +340,25 @@ fun ExamsScreen(
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                     Text(q.explanationZh, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(14.dp))
                 }
-                Button(onClick = { picked = null; idx++ }, modifier = Modifier.fillMaxWidth()) {
-                    Text("下一题")
-                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        haptic.pangyiTap(prefs.hapticsEnabled)
+                        picked = null
+                        idx = if (safeIdx > 0) safeIdx - 1 else activePool.lastIndex
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text("上一题") }
+                Button(
+                    onClick = {
+                        haptic.pangyiTap(prefs.hapticsEnabled)
+                        picked = null
+                        idx = (safeIdx + 1) % activePool.size
+                    },
+                    modifier = Modifier.weight(1.4f)
+                ) { Text("下一题") }
             }
 
             Spacer(Modifier.height(16.dp))
