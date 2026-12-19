@@ -539,17 +539,17 @@ fun AccountAndRankingScreen(
                                                 statusBanner = "云端暂无该账号的备份快照，请先点击「云端备份」"
                                                 isErrorBanner = false
                                             } else {
-                                                val restored = prefsRepo.importBackupJson(pull.payloadJson)
-                                                restored.onSuccess { backup ->
+                                                val restored = prefsRepo.mergeCloudSnapshotJson(pull.payloadJson, prefs)
+                                                restored.onSuccess { outcome ->
                                                     if (!pull.updatedAt.isNullOrBlank()) {
                                                         prefsRepo.updateCloudLastSyncAt(pull.updatedAt)
                                                     }
                                                     haptic.pangyiConfirm(prefs.hapticsEnabled)
-                                                    val fromPlat = if (pull.platform == "ios") "🍎 iOS" else "🤖 Android"
-                                                    statusBanner = "已从云端（$fromPlat）恢复：${backup.savedVocab.size} 生词 · ${backup.studyHeatmap.size} 天打卡"
+                                                    val fromPlat = if (outcome.detectedFormat == "ios" || pull.platform == "ios") "🍎 iOS" else "🤖 Android"
+                                                    statusBanner = "已从云端（$fromPlat）无损合并：新增 ${outcome.addedVocabCount} 生词 · 新增 ${outcome.addedCheckInDays} 天打卡（当前共 ${outcome.mergedVocab.size} 生词）"
                                                     isErrorBanner = false
                                                 }.onFailure {
-                                                    statusBanner = "云端快照格式与当前版本不兼容（可能来自不同端结构），排行榜积分仍正常互通"
+                                                    statusBanner = "云端快照解析失败，请稍后重试或重新上传备份"
                                                     isErrorBanner = true
                                                 }
                                             }

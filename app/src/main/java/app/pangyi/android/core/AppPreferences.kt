@@ -284,6 +284,21 @@ class AppPreferencesRepository(private val context: Context) {
         return Result.success(payload)
     }
 
+    suspend fun mergeCloudSnapshotJson(
+        rawJson: String,
+        currentPrefs: AppPreferences
+    ): Result<CrossPlatformMergeOutcome> {
+        val merged = CrossPlatformSyncBridge.parseAndMerge(rawJson, currentPrefs)
+        val outcome = merged.getOrElse { return Result.failure(it) }
+        context.pangyiDataStore.edit { prefs ->
+            prefs[Keys.SAVED_VOCAB] = json.encodeToString(outcome.mergedVocab)
+            prefs[Keys.HEATMAP] = json.encodeToString(outcome.mergedHeatmap)
+            prefs[Keys.RECENT_SEARCHES] = json.encodeToString(outcome.mergedRecentSearches)
+            prefs[Keys.EXAM_WRONG_IDS] = json.encodeToString(outcome.mergedExamWrongIds)
+        }
+        return Result.success(outcome)
+    }
+
     suspend fun addRecentSearch(query: String) {
         val clean = query.trim()
         if (clean.length < 2) return
