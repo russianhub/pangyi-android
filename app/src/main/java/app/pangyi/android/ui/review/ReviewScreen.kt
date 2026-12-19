@@ -1,5 +1,6 @@
 package app.pangyi.android.ui.review
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,19 +40,28 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pangyi.android.core.AppPreferences
 import app.pangyi.android.core.AppPreferencesRepository
 import app.pangyi.android.core.EbbinghausEngine
+import app.pangyi.android.core.EbbinghausIntensity
 import app.pangyi.android.core.ExportUtils
 import app.pangyi.android.core.RussianTtsManager
 import app.pangyi.android.ui.components.RussianSpeakControls
 import app.pangyi.android.ui.components.StressedRussianText
+import app.pangyi.android.ui.components.pangyiConfirm
+import app.pangyi.android.ui.components.pangyiTap
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import kotlin.math.exp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,6 +71,7 @@ fun ReviewScreen(
     tts: RussianTtsManager
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val today = remember { LocalDate.now().toEpochDay() }
     val stats = remember(prefs.savedVocab, prefs.studyHeatmap) {
@@ -120,7 +131,10 @@ fun ReviewScreen(
                 MetricTile("已掌握", "${stats.masteredCount}", Modifier.weight(1f))
             }
 
-            // 60-Second Sprint Flash Review with real Ebbinghaus scheduling
+            // Real Compose Canvas Dual Ebbinghaus Forgetting vs Retention Curve
+            EbbinghausRetentionChart(intensity = prefs.ebbinghausIntensity)
+
+            // 60-Second Sprint Flash Review with real Ebbinghaus scheduling + haptics
             ElevatedCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
@@ -137,7 +151,12 @@ fun ReviewScreen(
                     }
                     if (!sprintActive) {
                         Button(
-                            onClick = { if (prefs.savedVocab.isNotEmpty()) sprintActive = true },
+                            onClick = {
+                                if (prefs.savedVocab.isNotEmpty()) {
+                                    haptic.pangyiConfirm(prefs.hapticsEnabled)
+                                    sprintActive = true
+                                }
+                            },
                             enabled = prefs.savedVocab.isNotEmpty()
                         ) {
                             Icon(Icons.Rounded.Bolt, contentDescription = null)
@@ -154,6 +173,7 @@ fun ReviewScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
                                 onClick = {
+                                    haptic.pangyiTap(prefs.hapticsEnabled)
                                     sprintIdx++
                                     sprintReviewed++
                                     scope.launch {
@@ -166,6 +186,7 @@ fun ReviewScreen(
 
                             Button(
                                 onClick = {
+                                    haptic.pangyiConfirm(prefs.hapticsEnabled)
                                     sprintIdx++
                                     sprintReviewed++
                                     tts.speak(item.lemma, prefs.speechRate.toFloat(), false)
@@ -266,6 +287,78 @@ fun ReviewScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EbbinghausRetentionChart(intensity: EbbinghausIntensity) {
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val mutedColor = MaterialTheme.colorScheme.outline
+    val gridColor = MaterialTheme.colorScheme.outlineVariant
+
+    val reviewDays = remember(intensity) { intensity.intervalsDays.take(4).toSet() }
+    val finalBoost = when (intensity) {
+        EbbinghausIntensity.INTENSIVE -> "94%"
+        EbbinghausIntensity.STANDARD -> "89%"
+        EbbinghausIntensity.RELAXED -> "82%"
+    }
+
+    ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("遗忘曲线 vs 间隔复习双曲线", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("30天留存 ≈ $finalBoost", style = MaterialTheme.typography.labelSmall, color = primaryColor)
+            }
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(120.dp)
+            ) {
+                val w = size.width
+                val h = size.height
+                val totalDays = 30f
+
+                // Baseline horizontal grid lines
+                listOf(0.25f, 0.5f, 0.75f).forEach { frac ->
+                    drawLine(
+                        color = gridColor,
+                        start = Offset(0f, h * frac),
+                        end = Offset(w, h * frac),
+                        strokeWidth = 1f
+                    )
+                }
+
+                // Natural forgetting curve (no review)
+                val decayPath = Path()
+                for (d in 0..30) {
+                    val x = (d / totalDays) * w
+                    val retention = exp(-d / 5.5).toFloat().coerceIn(0.12f, 1f)
+                    val y = h - retention * (h - 12f) - 6f
+                    if (d == 0) decayPath.moveTo(x, y) else decayPath.lineTo(x, y)
+                }
+                drawPath(decayPath, color = mutedColor, style = Stroke(width = 4f, cap = StrokeCap.Round))
+
+                // Spaced repetition curve (resets & flattens decay at each review interval)
+                val boostPath = Path()
+                var lastResetDay = 0f
+                var stability = 4.5f
+                for (d in 0..30) {
+                    if (d in reviewDays) {
+                        lastResetDay = d.toFloat()
+                        stability *= 1.85f
+                    }
+                    val x = (d / totalDays) * w
+                    val retention = exp(-(d - lastResetDay) / stability).toFloat().coerceIn(0.2f, 1f)
+                    val y = h - retention * (h - 12f) - 6f
+                    if (d == 0) boostPath.moveTo(x, y) else boostPath.lineTo(x, y)
+                }
+                drawPath(boostPath, color = primaryColor, style = Stroke(width = 6f, cap = StrokeCap.Round))
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("红线：旁译${intensity.titleZh}复习", style = MaterialTheme.typography.labelSmall, color = primaryColor)
+                Text("灰线：无复习自然遗忘", style = MaterialTheme.typography.labelSmall, color = mutedColor)
             }
         }
     }

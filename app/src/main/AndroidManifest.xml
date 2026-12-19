@@ -27,7 +27,8 @@
             </intent-filter>
         </activity>
 
-        <!-- Android-exclusive: highlight any Russian or Chinese word in any app -> instant offline lookup -->
+        <!-- Android-exclusive: highlight text in any app (ACTION_PROCESS_TEXT) OR share text (ACTION_SEND)
+             for instant 210K offline lookup + paragraph stress annotation + 0.7x slow TTS -->
         <activity
             android:name=".ProcessTextLookupActivity"
             android:exported="true"
@@ -35,6 +36,11 @@
             android:theme="@style/Theme.Pangyi.Dialog">
             <intent-filter>
                 <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>

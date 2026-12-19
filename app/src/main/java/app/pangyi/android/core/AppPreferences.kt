@@ -43,7 +43,9 @@ data class AppPreferences(
     val ebbinghausIntensity: EbbinghausIntensity = EbbinghausIntensity.STANDARD,
     val dailyReviewGoal: Int = 15,
     val savedVocab: List<SavedVocabItem> = emptyList(),
-    val studyHeatmap: Map<Long, Int> = emptyMap()
+    val studyHeatmap: Map<Long, Int> = emptyMap(),
+    val recentSearches: List<String> = emptyList(),
+    val examWrongIds: List<String> = emptyList()
 )
 
 class AppPreferencesRepository(private val context: Context) {
@@ -61,6 +63,8 @@ class AppPreferencesRepository(private val context: Context) {
         val DAILY_GOAL = intPreferencesKey("daily_goal")
         val SAVED_VOCAB = stringPreferencesKey("saved_vocab_json")
         val HEATMAP = stringPreferencesKey("study_heatmap_json")
+        val RECENT_SEARCHES = stringPreferencesKey("recent_searches_json")
+        val EXAM_WRONG_IDS = stringPreferencesKey("exam_wrong_ids_json")
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.pangyiDataStore.data.map { prefs ->
@@ -71,6 +75,14 @@ class AppPreferencesRepository(private val context: Context) {
         val heatmap = runCatching {
             prefs[Keys.HEATMAP]?.let { json.decodeFromString<Map<Long, Int>>(it) }
         }.getOrNull() ?: emptyMap()
+
+        val recent = runCatching {
+            prefs[Keys.RECENT_SEARCHES]?.let { json.decodeFromString<List<String>>(it) }
+        }.getOrNull() ?: emptyList()
+
+        val wrongIds = runCatching {
+            prefs[Keys.EXAM_WRONG_IDS]?.let { json.decodeFromString<List<String>>(it) }
+        }.getOrNull() ?: emptyList()
 
         AppPreferences(
             theme = prefs[Keys.THEME]?.let { runCatching { AppThemePreference.valueOf(it) }.getOrNull() }
@@ -87,7 +99,9 @@ class AppPreferencesRepository(private val context: Context) {
             } ?: EbbinghausIntensity.STANDARD,
             dailyReviewGoal = (prefs[Keys.DAILY_GOAL] ?: 15).coerceIn(5, 100),
             savedVocab = vocab,
-            studyHeatmap = heatmap
+            studyHeatmap = heatmap,
+            recentSearches = recent,
+            examWrongIds = wrongIds
         )
     }
 
@@ -125,6 +139,50 @@ class AppPreferencesRepository(private val context: Context) {
 
     suspend fun updateDailyGoal(goal: Int) {
         context.pangyiDataStore.edit { it[Keys.DAILY_GOAL] = goal.coerceIn(5, 100) }
+    }
+
+    suspend fun addRecentSearch(query: String) {
+        val clean = query.trim()
+        if (clean.length < 2) return
+        context.pangyiDataStore.edit { prefs ->
+            val current = runCatching {
+                prefs[Keys.RECENT_SEARCHES]?.let { json.decodeFromString<List<String>>(it) }
+            }.getOrNull()?.toMutableList() ?: mutableListOf()
+            current.removeAll { it.equals(clean, ignoreCase = true) }
+            current.add(0, clean)
+            prefs[Keys.RECENT_SEARCHES] = json.encodeToString(current.take(12))
+        }
+    }
+
+    suspend fun clearRecentSearches() {
+        context.pangyiDataStore.edit { it[Keys.RECENT_SEARCHES] = "[]" }
+    }
+
+    suspend fun recordExamWrong(questionId: String) {
+        context.pangyiDataStore.edit { prefs ->
+            val current = runCatching {
+                prefs[Keys.EXAM_WRONG_IDS]?.let { json.decodeFromString<List<String>>(it) }
+            }.getOrNull()?.toMutableList() ?: mutableListOf()
+            if (questionId !in current) {
+                current.add(0, questionId)
+                prefs[Keys.EXAM_WRONG_IDS] = json.encodeToString(current)
+            }
+        }
+    }
+
+    suspend fun removeExamWrong(questionId: String) {
+        context.pangyiDataStore.edit { prefs ->
+            val current = runCatching {
+                prefs[Keys.EXAM_WRONG_IDS]?.let { json.decodeFromString<List<String>>(it) }
+            }.getOrNull()?.toMutableList() ?: return@edit
+            if (current.remove(questionId)) {
+                prefs[Keys.EXAM_WRONG_IDS] = json.encodeToString(current)
+            }
+        }
+    }
+
+    suspend fun clearExamWrong() {
+        context.pangyiDataStore.edit { it[Keys.EXAM_WRONG_IDS] = "[]" }
     }
 
     suspend fun toggleSaveVocab(lexeme: Lexeme, todayEpochDay: Long) {

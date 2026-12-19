@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
@@ -29,19 +30,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pangyi.android.core.AppPreferences
@@ -49,6 +51,8 @@ import app.pangyi.android.core.AppPreferencesRepository
 import app.pangyi.android.core.ExamQuestion
 import app.pangyi.android.core.ExportUtils
 import app.pangyi.android.ui.components.StressedRussianText
+import app.pangyi.android.ui.components.pangyiConfirm
+import app.pangyi.android.ui.components.pangyiTap
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -61,13 +65,15 @@ fun ExamsScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val examTypes = remember(questions) { listOf("全部") + questions.map { it.examType }.distinct() }
     var selectedType by remember { mutableStateOf("全部") }
     var wrongOnlyMode by remember { mutableStateOf(false) }
-    val wrongIds = remember { mutableStateListOf<String>() }
 
-    val activePool = remember(questions, selectedType, wrongOnlyMode, wrongIds.size) {
+    val wrongIds = remember(prefs.examWrongIds) { prefs.examWrongIds.toSet() }
+
+    val activePool = remember(questions, selectedType, wrongOnlyMode, wrongIds) {
         val base = if (selectedType == "全部") questions else questions.filter { it.examType == selectedType }
         if (wrongOnlyMode) base.filter { it.id in wrongIds } else base
     }
@@ -88,6 +94,7 @@ fun ExamsScreen(
                     IconButton(onClick = {
                         val subset = activePool.take(25)
                         if (subset.isNotEmpty()) {
+                            haptic.pangyiConfirm(prefs.hapticsEnabled)
                             val pdfFile = ExportUtils.exportExamPaperToA4Pdf(
                                 context,
                                 "旁译俄语 · $selectedType 精选试卷（${subset.size} 题）",
@@ -129,27 +136,37 @@ fun ExamsScreen(
             }
 
             if (wrongIds.isNotEmpty()) {
-                FilledTonalButton(onClick = {
-                    val md = buildString {
-                        appendLine("# 旁译俄语 · 考试错题复盘（共 ${wrongIds.size} 题）\n")
-                        questions.filter { it.id in wrongIds }.forEachIndexed { i, q ->
-                            appendLine("## ${i + 1}. [${q.year} ${q.examType}] ${q.promptZh}")
-                            appendLine("- 题干：${q.promptRu}")
-                            appendLine("- 正解：${q.options.getOrElse(q.correctIndex) { "" }}")
-                            appendLine("- 解析：${q.explanationZh}\n")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(onClick = {
+                        val md = buildString {
+                            appendLine("# 旁译俄语 · 考试错题复盘（共 ${wrongIds.size} 题）\n")
+                            questions.filter { it.id in wrongIds }.forEachIndexed { i, q ->
+                                appendLine("## ${i + 1}. [${q.year} ${q.examType}] ${q.promptZh}")
+                                appendLine("- 题干：${q.promptRu}")
+                                appendLine("- 正解：${q.options.getOrElse(q.correctIndex) { "" }}")
+                                appendLine("- 解析：${q.explanationZh}\n")
+                            }
                         }
+                        ExportUtils.sharePlainText(context, "旁译俄语错题复盘", md)
+                    }) {
+                        Icon(Icons.Rounded.Share, contentDescription = null)
+                        Text(" 导出错题本")
                     }
-                    ExportUtils.sharePlainText(context, "旁译俄语错题复盘", md)
-                }) {
-                    Icon(Icons.Rounded.Share, contentDescription = null)
-                    Text(" 导出错题本 Markdown")
+
+                    OutlinedButton(onClick = {
+                        haptic.pangyiTap(prefs.hapticsEnabled)
+                        scope.launch { prefsRepo.clearExamWrong() }
+                    }) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = null)
+                        Text(" 清空错题")
+                    }
                 }
             }
 
             if (activePool.isEmpty()) {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = if (wrongOnlyMode) "当前错题本为空，太棒了！" else "暂无题目",
+                        text = if (wrongOnlyMode) "当前持久化错题本为空，太棒了！" else "暂无题目",
                         modifier = Modifier.padding(18.dp)
                     )
                 }
@@ -190,10 +207,16 @@ fun ExamsScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth().clickable(enabled = picked == null) {
                         picked = oIdx
-                        if (oIdx != q.correctIndex && q.id !in wrongIds) {
-                            wrongIds.add(q.id)
+                        val isCorrect = oIdx == q.correctIndex
+                        if (isCorrect) haptic.pangyiConfirm(prefs.hapticsEnabled) else haptic.pangyiTap(prefs.hapticsEnabled)
+                        scope.launch {
+                            if (!isCorrect) {
+                                prefsRepo.recordExamWrong(q.id)
+                            } else if (q.id in wrongIds) {
+                                prefsRepo.removeExamWrong(q.id)
+                            }
+                            prefsRepo.recordStudyActivity(LocalDate.now().toEpochDay(), 1)
                         }
-                        scope.launch { prefsRepo.recordStudyActivity(LocalDate.now().toEpochDay(), 1) }
                     },
                     colors = CardDefaults.cardColors(containerColor = bg),
                     shape = RoundedCornerShape(14.dp)
