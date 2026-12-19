@@ -35,7 +35,10 @@ class RussianStressAnnotator(
         val clean = RussianTextProcessor.stripStress(raw)
         var annotatedCount = 0
 
-        val result = wordRegex.replace(clean) { match ->
+        val sb = StringBuilder(clean.length + 32)
+        var lastIndex = 0
+        for (match in wordRegex.findAll(clean)) {
+            sb.append(clean, lastIndex, match.range.first)
             val token = match.value
             val key = RussianTextProcessor.normalizedSearchKey(token)
             val fromLocal = localStressMap[key]
@@ -49,12 +52,14 @@ class RussianStressAnnotator(
 
             if (candidate != null) {
                 annotatedCount++
-                applyCaseTemplate(token, candidate)
+                sb.append(applyCaseTemplate(token, candidate))
             } else {
-                token
+                sb.append(token)
             }
+            lastIndex = match.range.last + 1
         }
-        result to annotatedCount
+        sb.append(clean, lastIndex, clean.length)
+        sb.toString() to annotatedCount
     }
 
     private fun applyCaseTemplate(original: String, stressedLower: String): String {
