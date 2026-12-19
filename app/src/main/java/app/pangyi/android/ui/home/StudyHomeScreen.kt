@@ -1,6 +1,7 @@
 package app.pangyi.android.ui.home
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Spellcheck
 import androidx.compose.material.icons.rounded.Translate
@@ -29,17 +31,21 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -50,6 +56,8 @@ import app.pangyi.android.core.OfflineDataRepository
 import app.pangyi.android.core.RussianTtsManager
 import app.pangyi.android.ui.components.RussianSpeakControls
 import app.pangyi.android.ui.components.StressedRussianText
+import app.pangyi.android.ui.components.pangyiTap
+import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,9 +71,14 @@ fun StudyHomeScreen(
     onOpenLearnTab: () -> Unit,
     onOpenReviewTab: () -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     var query by remember { mutableStateOf("") }
-    val spotlight = remember(offlineRepo.coreLexicon.entries) {
-        EbbinghausEngine.dailySpotlight(offlineRepo.coreLexicon.entries)
+    var spotlightOffset by remember { mutableIntStateOf(0) }
+    val spotlight = remember(offlineRepo.coreLexicon.entries, spotlightOffset) {
+        EbbinghausEngine.dailySpotlight(
+            offlineRepo.coreLexicon.entries,
+            todayEpochDay = LocalDate.now().toEpochDay() + spotlightOffset
+        )
     }
     val stats = remember(prefs.savedVocab, prefs.studyHeatmap) {
         EbbinghausEngine.computeDashboardStats(prefs.savedVocab, prefs.studyHeatmap)
@@ -97,9 +110,8 @@ fun StudyHomeScreen(
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Instant bilingual search bar
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -124,7 +136,24 @@ fun StudyHomeScreen(
                 }
             )
 
-            // Daily Spotlight Card (matching iOS PR #35)
+            if (prefs.recentSearches.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    prefs.recentSearches.take(6).forEach { recent ->
+                        SuggestionChip(
+                            onClick = {
+                                haptic.pangyiTap(prefs.hapticsEnabled)
+                                onOpenDictionary(recent)
+                            },
+                            label = { Text(recent) }
+                        )
+                    }
+                }
+            }
+
+            // Daily Spotlight Card with Next-Word Flipper
             if (spotlight != null) {
                 ElevatedCard(
                     modifier = Modifier.fillMaxWidth(),
@@ -150,13 +179,15 @@ fun StudyHomeScreen(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
-                            Text(
-                                text = spotlight.pos,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            TextButton(onClick = {
+                                haptic.pangyiTap(prefs.hapticsEnabled)
+                                spotlightOffset++
+                            }) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null)
+                                Text(" 换一词")
+                            }
                         }
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(6.dp))
                         StressedRussianText(
                             text = spotlight.stress.ifBlank { spotlight.lemma },
                             prefs = prefs,
@@ -164,19 +195,24 @@ fun StudyHomeScreen(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = spotlight.gloss,
+                            text = "${spotlight.pos} · ${spotlight.gloss}",
                             style = MaterialTheme.typography.bodyLarge
                         )
                         Spacer(Modifier.height(12.dp))
                         RussianSpeakControls(
-                            onSpeakNormal = { tts.speak(spotlight.lemma, prefs.speechRate.toFloat(), false) },
-                            onSpeakSlow = { tts.speak(spotlight.lemma, prefs.speechRate.toFloat(), true) }
+                            onSpeakNormal = {
+                                haptic.pangyiTap(prefs.hapticsEnabled)
+                                tts.speak(spotlight.lemma, prefs.speechRate.toFloat(), false)
+                            },
+                            onSpeakSlow = {
+                                haptic.pangyiTap(prefs.hapticsEnabled)
+                                tts.speak(spotlight.lemma, prefs.speechRate.toFloat(), true)
+                            }
                         )
                     }
                 }
             }
 
-            // Quick Action Grid
             Text(
                 text = "快捷学习入口",
                 style = MaterialTheme.typography.titleMedium,
@@ -216,14 +252,13 @@ fun StudyHomeScreen(
                 )
                 QuickEntryCard(
                     title = "全能学习中心",
-                    subtitle = "词书/语法/高考/口语/精读",
+                    subtitle = "15 大核心板块全离线就绪",
                     icon = Icons.Rounded.AutoStories,
                     modifier = Modifier.weight(1f),
                     onClick = onOpenLearnTab
                 )
             }
 
-            // Android-exclusive feature callout
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
@@ -231,14 +266,14 @@ fun StudyHomeScreen(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = "安卓专属 · 系统全局划词查词已激活",
+                        text = "安卓专属全家桶已激活",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "在微信、浏览器或 PDF 中长按选中任意俄语词，点击菜单里的「旁译查词」即可弹窗秒查 21 万离线词库并 0.7× 慢速朗读。",
+                        text = "支持 ① 任意 App 划词/分享整句标红重音 ② 桌面「今日一词」可翻词小组件 ③ 长按图标快捷直达查词/复习/标重音。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )

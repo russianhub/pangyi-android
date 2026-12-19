@@ -65,7 +65,9 @@ fun PangyiAppRoot(
     prefsRepo: AppPreferencesRepository,
     offlineRepo: OfflineDataRepository,
     lexiconStore: SQLiteLexiconStore,
-    tts: RussianTtsManager
+    tts: RussianTtsManager,
+    shortcutRoute: String? = null,
+    onShortcutHandled: () -> Unit = {}
 ) {
     val navController = rememberNavController()
     var lexiconStatus by remember { mutableStateOf(lexiconStore.status()) }
@@ -75,6 +77,15 @@ fun PangyiAppRoot(
 
     LaunchedEffect(Unit) {
         lexiconStatus = lexiconStore.initialize()
+    }
+
+    LaunchedEffect(shortcutRoute) {
+        if (!shortcutRoute.isNullOrBlank()) {
+            navController.navigate(shortcutRoute) {
+                launchSingleTop = true
+            }
+            onShortcutHandled()
+        }
     }
 
     val backStackEntry by navController.currentBackStackEntryAsState()

@@ -1,4 +1,8 @@
 <resources>
     <string name="app_name">Pangyi</string>
     <string name="process_text_label">Словарь Pangyi</string>
+    <string name="shortcut_dict">Словарь</string>
+    <string name="shortcut_review">Повторение</string>
+    <string name="shortcut_stress">Ударения</string>
+    <string name="shortcut_alphabet">Алфавит 33</string>
 </resources>
