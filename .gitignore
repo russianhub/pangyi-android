@@ -1,0 +1,12 @@
+*.iml
+.gradle
+/local.properties
+/.idea
+.DS_Store
+/build
+/app/build
+/captures
+.externalNativeBuild
+.cxx
+app/src/main/assets/lexicon/*.sqlite
+Pangyi-Android-*.apk

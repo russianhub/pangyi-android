@@ -1,0 +1,195 @@
+package app.pangyi.android.ui.navigation
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import app.pangyi.android.core.AppPreferences
+import app.pangyi.android.core.AppPreferencesRepository
+import app.pangyi.android.core.LexiconStatus
+import app.pangyi.android.core.OfflineDataRepository
+import app.pangyi.android.core.RussianTtsManager
+import app.pangyi.android.core.SQLiteLexiconStore
+import app.pangyi.android.ui.alphabet.AlphabetDetailScreen
+import app.pangyi.android.ui.alphabet.AlphabetHomeScreen
+import app.pangyi.android.ui.alphabet.AlphabetQuizScreen
+import app.pangyi.android.ui.dictionary.DictionaryScreen
+import app.pangyi.android.ui.home.StudyHomeScreen
+import app.pangyi.android.ui.learn.LearningHubScreen
+import app.pangyi.android.ui.review.ReviewScreen
+import app.pangyi.android.ui.settings.SettingsScreen
+
+enum class TopTab(val route: String, val labelZh: String, val icon: ImageVector) {
+    HOME("tab_home", "首页", Icons.Rounded.Home),
+    LEARN("tab_learn", "学习", Icons.Rounded.AutoStories),
+    REVIEW("tab_review", "复习", Icons.Rounded.CalendarMonth),
+    SETTINGS("tab_settings", "我的", Icons.Rounded.Person)
+}
+
+@Composable
+fun PangyiAppRoot(
+    prefs: AppPreferences,
+    prefsRepo: AppPreferencesRepository,
+    offlineRepo: OfflineDataRepository,
+    lexiconStore: SQLiteLexiconStore,
+    tts: RussianTtsManager
+) {
+    val navController = rememberNavController()
+    var lexiconStatus by remember { mutableStateOf(lexiconStore.status()) }
+
+    LaunchedEffect(Unit) {
+        lexiconStatus = lexiconStore.initialize()
+    }
+
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+    val showBottomBar = TopTab.entries.any { it.route == currentRoute }
+
+    Scaffold(
+        bottomBar = {
+            if (showBottomBar) {
+                NavigationBar {
+                    TopTab.entries.forEach { tab ->
+                        NavigationBarItem(
+                            selected = currentRoute == tab.route,
+                            onClick = {
+                                if (currentRoute != tab.route) {
+                                    navController.navigate(tab.route) {
+                                        popUpTo(TopTab.HOME.route) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                }
+                            },
+                            icon = { Icon(tab.icon, contentDescription = tab.labelZh) },
+                            label = { Text(tab.labelZh) }
+                        )
+                    }
+                }
+            }
+        }
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = TopTab.HOME.route,
+            modifier = Modifier.padding(innerPadding)
+        ) {
+            composable(TopTab.HOME.route) {
+                StudyHomeScreen(
+                    prefs = prefs,
+                    offlineRepo = offlineRepo,
+                    lexiconStatus = lexiconStatus,
+                    tts = tts,
+                    onOpenDictionary = { query ->
+                        val encoded = java.net.URLEncoder.encode(query, "UTF-8")
+                        navController.navigate("dictionary?q=$encoded")
+                    },
+                    onOpenAlphabet = { navController.navigate("alphabet") },
+                    onOpenLearnTab = { navController.navigate(TopTab.LEARN.route) },
+                    onOpenReviewTab = { navController.navigate(TopTab.REVIEW.route) }
+                )
+            }
+
+            composable(TopTab.LEARN.route) {
+                LearningHubScreen(
+                    offlineRepo = offlineRepo,
+                    lexiconStatus = lexiconStatus,
+                    onOpenAlphabet = { navController.navigate("alphabet") },
+                    onOpenDictionary = { navController.navigate("dictionary?q=") }
+                )
+            }
+
+            composable(TopTab.REVIEW.route) {
+                ReviewScreen(
+                    prefs = prefs,
+                    prefsRepo = prefsRepo,
+                    tts = tts
+                )
+            }
+
+            composable(TopTab.SETTINGS.route) {
+                SettingsScreen(
+                    prefs = prefs,
+                    prefsRepo = prefsRepo,
+                    lexiconStatus = lexiconStatus,
+                    tts = tts
+                )
+            }
+
+            composable(
+                route = "dictionary?q={q}",
+                arguments = listOf(navArgument("q") { type = NavType.StringType; defaultValue = "" })
+            ) { entry ->
+                val rawQ = entry.arguments?.getString("q").orEmpty()
+                val decoded = runCatching { java.net.URLDecoder.decode(rawQ, "UTF-8") }.getOrDefault(rawQ)
+                DictionaryScreen(
+                    initialQuery = decoded,
+                    prefs = prefs,
+                    prefsRepo = prefsRepo,
+                    lexiconStore = lexiconStore,
+                    lexiconStatus = lexiconStatus,
+                    tts = tts,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable("alphabet") {
+                AlphabetHomeScreen(
+                    letters = offlineRepo.alphabet.letters,
+                    prefs = prefs,
+                    tts = tts,
+                    onBack = { navController.popBackStack() },
+                    onOpenLetter = { letterId -> navController.navigate("alphabet/detail/$letterId") },
+                    onStartQuiz = { navController.navigate("alphabet/quiz") }
+                )
+            }
+
+            composable(
+                route = "alphabet/detail/{id}",
+                arguments = listOf(navArgument("id") { type = NavType.StringType })
+            ) { entry ->
+                val letterId = entry.arguments?.getString("id").orEmpty()
+                val letter = offlineRepo.alphabet.letters.find { it.id == letterId }
+                if (letter != null) {
+                    AlphabetDetailScreen(
+                        letter = letter,
+                        prefs = prefs,
+                        tts = tts,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+            }
+
+            composable("alphabet/quiz") {
+                AlphabetQuizScreen(
+                    letters = offlineRepo.alphabet.letters,
+                    prefs = prefs,
+                    prefsRepo = prefsRepo,
+                    tts = tts,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+        }
+    }
+}
