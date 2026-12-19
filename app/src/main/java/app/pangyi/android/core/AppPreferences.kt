@@ -43,7 +43,7 @@ data class AppPreferences(
     val ebbinghausIntensity: EbbinghausIntensity = EbbinghausIntensity.STANDARD,
     val dailyReviewGoal: Int = 15,
     val savedVocab: List<SavedVocabItem> = emptyList(),
-    val studyHeatmap: Map<Long, Int> = emptyMap() // epochDay -> review/study count
+    val studyHeatmap: Map<Long, Int> = emptyMap()
 )
 
 class AppPreferencesRepository(private val context: Context) {
@@ -150,6 +150,37 @@ class AppPreferencesRepository(private val context: Context) {
                 )
             }
             prefs[Keys.SAVED_VOCAB] = json.encodeToString(current)
+        }
+    }
+
+    suspend fun gradeVocabItem(
+        itemId: String,
+        remembered: Boolean,
+        intensity: EbbinghausIntensity,
+        todayEpochDay: Long
+    ) {
+        context.pangyiDataStore.edit { prefs ->
+            val current = runCatching {
+                prefs[Keys.SAVED_VOCAB]?.let { json.decodeFromString<List<SavedVocabItem>>(it) }
+            }.getOrNull()?.toMutableList() ?: return@edit
+
+            val idx = current.indexOfFirst { it.id == itemId }
+            if (idx >= 0) {
+                val old = current[idx]
+                val (newStage, nextDay) = EbbinghausEngine.nextReviewDay(
+                    currentStage = old.stage,
+                    remembered = remembered,
+                    intensity = intensity,
+                    todayEpochDay = todayEpochDay
+                )
+                current[idx] = old.copy(
+                    stage = newStage,
+                    nextReviewEpochDay = nextDay,
+                    correctCount = old.correctCount + if (remembered) 1 else 0,
+                    wrongCount = old.wrongCount + if (!remembered) 1 else 0
+                )
+                prefs[Keys.SAVED_VOCAB] = json.encodeToString(current)
+            }
         }
     }
 

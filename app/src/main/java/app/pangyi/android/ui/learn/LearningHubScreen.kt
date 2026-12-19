@@ -41,6 +41,7 @@ fun LearningHubScreen(
     lexiconStatus: LexiconStatus,
     onOpenAlphabet: () -> Unit,
     onOpenDictionary: () -> Unit,
+    onOpenTranslateCompare: () -> Unit,
     onOpenWordBooks: () -> Unit,
     onOpenMorphology: () -> Unit,
     onOpenGrammar: () -> Unit,
@@ -62,6 +63,12 @@ fun LearningHubScreen(
             subtitle = "SQLite FTS5 + 词形反查 · 当前可用 ${lexiconStatus.totalOfflineEntries} 词",
             badge = "21万+",
             onClick = onOpenDictionary
+        ),
+        LearningModuleEntry(
+            title = "智能离线辅译 · 直译 vs 意译对照",
+            subtitle = "红标重音开关 · 复制同步带重音 · 原速/0.7×慢读 · 地道意译库",
+            badge = "直译/意译",
+            onClick = onOpenTranslateCompare
         ),
         LearningModuleEntry(
             title = "四模式背词 & 词书中心",
@@ -139,7 +146,7 @@ fun LearningHubScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text("学习中心 · 14 大核心板块全就绪", fontWeight = FontWeight.Bold) })
+            TopAppBar(title = { Text("学习中心 · 15 大核心板块全就绪", fontWeight = FontWeight.Bold) })
         }
     ) { padding ->
         LazyColumn(

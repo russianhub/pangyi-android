@@ -62,11 +62,12 @@ fun ReviewScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val today = remember { LocalDate.now().toEpochDay() }
     val stats = remember(prefs.savedVocab, prefs.studyHeatmap) {
-        EbbinghausEngine.computeDashboardStats(prefs.savedVocab, prefs.studyHeatmap)
+        EbbinghausEngine.computeDashboardStats(prefs.savedVocab, prefs.studyHeatmap, today)
     }
     val heatmapCells = remember(prefs.studyHeatmap) {
-        EbbinghausEngine.build84DayHeatmap(prefs.studyHeatmap)
+        EbbinghausEngine.build84DayHeatmap(prefs.studyHeatmap, today)
     }
 
     var sprintActive by remember { mutableStateOf(false) }
@@ -119,7 +120,7 @@ fun ReviewScreen(
                 MetricTile("已掌握", "${stats.masteredCount}", Modifier.weight(1f))
             }
 
-            // 60-Second Sprint Flash Review (matching iOS PR #33)
+            // 60-Second Sprint Flash Review with real Ebbinghaus scheduling
             ElevatedCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
@@ -129,7 +130,7 @@ fun ReviewScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("⚡ 60 秒极限闪记", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("⚡ 60 秒艾宾浩斯闪记", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         if (sprintActive) {
                             Text("${sprintSeconds}s · 已刷 $sprintReviewed 词", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                         }
@@ -150,17 +151,31 @@ fun ReviewScreen(
                             style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold)
                         )
                         Text(item.gloss, style = MaterialTheme.typography.bodyLarge)
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    sprintIdx++
+                                    sprintReviewed++
+                                    scope.launch {
+                                        prefsRepo.gradeVocabItem(item.id, false, prefs.ebbinghausIntensity, today)
+                                        prefsRepo.recordStudyActivity(today, 1)
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("忘记了") }
+
                             Button(
                                 onClick = {
                                     sprintIdx++
                                     sprintReviewed++
                                     tts.speak(item.lemma, prefs.speechRate.toFloat(), false)
-                                    scope.launch { prefsRepo.recordStudyActivity(LocalDate.now().toEpochDay(), 1) }
+                                    scope.launch {
+                                        prefsRepo.gradeVocabItem(item.id, true, prefs.ebbinghausIntensity, today)
+                                        prefsRepo.recordStudyActivity(today, 1)
+                                    }
                                 },
                                 modifier = Modifier.weight(1f)
-                            ) { Text("记住了 · 下一个") }
-                            OutlinedButton(onClick = { sprintActive = false }) { Text("结束") }
+                            ) { Text("记住了") }
                         }
                     }
                 }
@@ -199,10 +214,7 @@ fun ReviewScreen(
                 }
             }
 
-            // Export Actions (Anki TSV & Markdown)
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("生词本（${prefs.savedVocab.size} 词）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            }
+            Text("生词本（${prefs.savedVocab.size} 词）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             if (prefs.savedVocab.isNotEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(onClick = {
@@ -233,14 +245,20 @@ fun ReviewScreen(
             } else {
                 prefs.savedVocab.take(20).forEach { item ->
                     Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            StressedRussianText(
-                                text = item.stress,
-                                prefs = prefs,
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                            )
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                StressedRussianText(
+                                    text = item.stress,
+                                    prefs = prefs,
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                                )
+                                Text(
+                                    text = "Stage ${item.stage}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                             Text(item.gloss, style = MaterialTheme.typography.bodyMedium)
-                            Spacer(Modifier.height(6.dp))
                             RussianSpeakControls(
                                 onSpeakNormal = { tts.speak(item.lemma, prefs.speechRate.toFloat(), false) },
                                 onSpeakSlow = { tts.speak(item.lemma, prefs.speechRate.toFloat(), true) }

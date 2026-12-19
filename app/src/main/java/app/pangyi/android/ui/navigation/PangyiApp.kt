@@ -47,6 +47,7 @@ import app.pangyi.android.ui.review.ReviewScreen
 import app.pangyi.android.ui.settings.SettingsScreen
 import app.pangyi.android.ui.speaking.SpeakingScreen
 import app.pangyi.android.ui.tools.ToolsAndAssistScreen
+import app.pangyi.android.ui.translate.TranslateCompareScreen
 import app.pangyi.android.ui.wordbooks.WordBookStudyScreen
 import app.pangyi.android.ui.wordbooks.WordBooksHomeScreen
 import app.pangyi.android.ui.wordbooks.WordStudyMode
@@ -131,6 +132,7 @@ fun PangyiAppRoot(
                     lexiconStatus = lexiconStatus,
                     onOpenAlphabet = { navController.navigate("alphabet") },
                     onOpenDictionary = { navController.navigate("dictionary?q=") },
+                    onOpenTranslateCompare = { navController.navigate("translate") },
                     onOpenWordBooks = { navController.navigate("wordbooks") },
                     onOpenMorphology = { navController.navigate("morphology") },
                     onOpenGrammar = { navController.navigate("grammar") },
@@ -148,6 +150,16 @@ fun PangyiAppRoot(
 
             composable(TopTab.SETTINGS.route) {
                 SettingsScreen(prefs = prefs, prefsRepo = prefsRepo, lexiconStatus = lexiconStatus, tts = tts)
+            }
+
+            composable("translate") {
+                TranslateCompareScreen(
+                    prefs = prefs,
+                    lexiconStore = lexiconStore,
+                    annotator = stressAnnotator,
+                    tts = tts,
+                    onBack = { navController.popBackStack() }
+                )
             }
 
             composable(
