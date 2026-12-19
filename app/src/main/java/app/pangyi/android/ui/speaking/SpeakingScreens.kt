@@ -216,9 +216,10 @@ fun SpeakingScreen(
                         RussianTextProcessor.stripStress(turn.partnerRu.ifBlank { turn.partnerStressedRu })
                     }
 
-                    ElevatedCard(
+                    Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
+                        elevation = CardDefaults.elevatedCardElevation(),
                         border = if (isPlayingThis) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
                     ) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
