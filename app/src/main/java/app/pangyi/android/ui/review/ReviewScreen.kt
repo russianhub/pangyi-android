@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -25,6 +26,7 @@ import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -68,7 +70,8 @@ import kotlin.math.exp
 fun ReviewScreen(
     prefs: AppPreferences,
     prefsRepo: AppPreferencesRepository,
-    tts: RussianTtsManager
+    tts: RussianTtsManager,
+    onOpenAccountRanking: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -109,6 +112,14 @@ fun ReviewScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
+                    }
+                },
+                actions = {
+                    IconButton(onClick = {
+                        haptic.pangyiTap(prefs.hapticsEnabled)
+                        onOpenAccountRanking()
+                    }) {
+                        Icon(Icons.Rounded.EmojiEvents, contentDescription = "查看双端排行榜")
                     }
                 }
             )

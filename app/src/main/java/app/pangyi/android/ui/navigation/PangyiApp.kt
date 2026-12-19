@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -27,6 +28,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.pangyi.android.core.AppPreferences
 import app.pangyi.android.core.AppPreferencesRepository
+import app.pangyi.android.core.CloudAccountClient
+import app.pangyi.android.core.CloudScoreCalculator
 import app.pangyi.android.core.OfflineDataRepository
 import app.pangyi.android.core.RussianStressAnnotator
 import app.pangyi.android.core.RussianTtsManager
@@ -51,6 +54,7 @@ import app.pangyi.android.ui.translate.TranslateCompareScreen
 import app.pangyi.android.ui.wordbooks.WordBookStudyScreen
 import app.pangyi.android.ui.wordbooks.WordBooksHomeScreen
 import app.pangyi.android.ui.wordbooks.WordStudyMode
+import kotlinx.coroutines.delay
 
 enum class TopTab(val route: String, val labelZh: String, val icon: ImageVector) {
     HOME("tab_home", "首页", Icons.Rounded.Home),
@@ -71,12 +75,37 @@ fun PangyiAppRoot(
 ) {
     val navController = rememberNavController()
     var lexiconStatus by remember { mutableStateOf(lexiconStore.status()) }
+    var lastAutoSyncedScore by remember { mutableIntStateOf(-1) }
     val stressAnnotator = remember(lexiconStore, offlineRepo) {
         RussianStressAnnotator(lexiconStore, offlineRepo)
     }
 
     LaunchedEffect(Unit) {
         lexiconStatus = lexiconStore.initialize()
+    }
+
+    // Silent background auto-sync of cross-platform leaderboard score when logged in
+    val currentScoreSummary = remember(prefs.savedVocab, prefs.studyHeatmap) {
+        CloudScoreCalculator.compute(prefs)
+    }
+    LaunchedEffect(
+        prefs.isCloudLoggedIn,
+        prefs.cloudAutoSyncEnabled,
+        prefs.cloudApiBaseUrl,
+        currentScoreSummary.score
+    ) {
+        if (prefs.isCloudLoggedIn && prefs.cloudAutoSyncEnabled && currentScoreSummary.score > 0 && currentScoreSummary.score != lastAutoSyncedScore) {
+            delay(2500L)
+            val client = CloudAccountClient(prefs.cloudApiBaseUrl)
+            val res = client.submitLeaderboard(
+                token = prefs.cloudAuthToken,
+                summary = currentScoreSummary,
+                displayName = prefs.cloudDisplayName.ifBlank { prefs.cloudUsername }
+            )
+            if (res.isSuccess) {
+                lastAutoSyncedScore = currentScoreSummary.score
+            }
+        }
     }
 
     LaunchedEffect(shortcutRoute) {
@@ -158,7 +187,12 @@ fun PangyiAppRoot(
             }
 
             composable(TopTab.REVIEW.route) {
-                ReviewScreen(prefs = prefs, prefsRepo = prefsRepo, tts = tts)
+                ReviewScreen(
+                    prefs = prefs,
+                    prefsRepo = prefsRepo,
+                    tts = tts,
+                    onOpenAccountRanking = { navController.navigate("account_ranking") }
+                )
             }
 
             composable(TopTab.SETTINGS.route) {

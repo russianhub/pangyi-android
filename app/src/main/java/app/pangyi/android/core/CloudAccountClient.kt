@@ -14,6 +14,12 @@ import java.time.LocalDate
 
 const val DEFAULT_CLOUD_API_BASE_URL = "https://pangyi-ios-api.knm376870.workers.dev"
 
+enum class LeaderboardPlatformFilter(val labelZh: String) {
+    ALL("全服双端"),
+    IOS("🍎 苹果榜"),
+    ANDROID("🤖 安卓榜")
+}
+
 @Serializable
 data class CloudUser(
     val id: String,
@@ -155,6 +161,36 @@ object CloudScoreCalculator {
             streakDays = stats.streakDays,
             weekActivities = weekActivities
         )
+    }
+
+    fun filterLeaderboard(
+        entries: List<CloudLeaderboardEntry>,
+        filter: LeaderboardPlatformFilter
+    ): List<CloudLeaderboardEntry> = when (filter) {
+        LeaderboardPlatformFilter.ALL -> entries
+        LeaderboardPlatformFilter.IOS -> entries.filter { it.platform.equals("ios", ignoreCase = true) }
+        LeaderboardPlatformFilter.ANDROID -> entries.filter { it.platform.equals("android", ignoreCase = true) }
+    }
+
+    fun buildShareAchievementText(
+        displayName: String,
+        summary: LocalScoreSummary,
+        globalRank: Int?
+    ): String {
+        val name = displayName.ifBlank { "旁译俄语学习者" }
+        val rankLine = if (globalRank != null && globalRank > 0) {
+            "全服双端排名：第 $globalRank 名（🍎 iOS + 🤖 Android 互通）"
+        } else {
+            "平台：🤖 Android（支持与 🍎 iOS 实时互通）"
+        }
+        return buildString {
+            appendLine("🏆 旁译俄语 · Pangyi 双端战绩卡")
+            appendLine("学习者：$name")
+            appendLine(rankLine)
+            appendLine("综合战力：${summary.score} 分")
+            appendLine("累计生词：${summary.savedWords} 词 · 累计打卡：${summary.checkInDays} 天 · 连续：${summary.streakDays} 天")
+            append("Учу русский каждый день с Pangyi!")
+        }
     }
 }
 

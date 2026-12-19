@@ -51,7 +51,8 @@ data class AppPreferences(
     val cloudUsername: String = "",
     val cloudDisplayName: String = "",
     val cloudApiBaseUrl: String = DEFAULT_CLOUD_API_BASE_URL,
-    val cloudLastSyncAt: String = ""
+    val cloudLastSyncAt: String = "",
+    val cloudAutoSyncEnabled: Boolean = true
 ) {
     val isCloudLoggedIn: Boolean
         get() = cloudAuthToken.isNotBlank() && cloudUsername.isNotBlank()
@@ -129,6 +130,7 @@ class AppPreferencesRepository(private val context: Context) {
         val CLOUD_DISPLAY_NAME = stringPreferencesKey("cloud_display_name")
         val CLOUD_API_BASE_URL = stringPreferencesKey("cloud_api_base_url")
         val CLOUD_LAST_SYNC_AT = stringPreferencesKey("cloud_last_sync_at")
+        val CLOUD_AUTO_SYNC = booleanPreferencesKey("cloud_auto_sync")
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.pangyiDataStore.data.map { prefs ->
@@ -171,7 +173,8 @@ class AppPreferencesRepository(private val context: Context) {
             cloudDisplayName = prefs[Keys.CLOUD_DISPLAY_NAME] ?: "",
             cloudApiBaseUrl = (prefs[Keys.CLOUD_API_BASE_URL] ?: DEFAULT_CLOUD_API_BASE_URL)
                 .ifBlank { DEFAULT_CLOUD_API_BASE_URL },
-            cloudLastSyncAt = prefs[Keys.CLOUD_LAST_SYNC_AT] ?: ""
+            cloudLastSyncAt = prefs[Keys.CLOUD_LAST_SYNC_AT] ?: "",
+            cloudAutoSyncEnabled = prefs[Keys.CLOUD_AUTO_SYNC] ?: true
         )
     }
 
@@ -181,6 +184,16 @@ class AppPreferencesRepository(private val context: Context) {
             it[Keys.CLOUD_USERNAME] = username
             it[Keys.CLOUD_DISPLAY_NAME] = displayName
         }
+    }
+
+    suspend fun updateCloudDisplayName(displayName: String) {
+        val clean = displayName.trim()
+        if (clean.isEmpty()) return
+        context.pangyiDataStore.edit { it[Keys.CLOUD_DISPLAY_NAME] = clean }
+    }
+
+    suspend fun updateCloudAutoSync(enabled: Boolean) {
+        context.pangyiDataStore.edit { it[Keys.CLOUD_AUTO_SYNC] = enabled }
     }
 
     suspend fun clearCloudSession() {

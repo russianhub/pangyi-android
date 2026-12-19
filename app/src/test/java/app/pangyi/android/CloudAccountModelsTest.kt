@@ -2,11 +2,14 @@ package app.pangyi.android
 
 import app.pangyi.android.core.AppPreferences
 import app.pangyi.android.core.CloudAuthResponse
+import app.pangyi.android.core.CloudLeaderboardEntry
 import app.pangyi.android.core.CloudLeaderboardResponse
 import app.pangyi.android.core.CloudLeaderboardSubmitResponse
 import app.pangyi.android.core.CloudScoreCalculator
 import app.pangyi.android.core.CloudSyncPullResponse
 import app.pangyi.android.core.CloudSyncPushResponse
+import app.pangyi.android.core.LeaderboardPlatformFilter
+import app.pangyi.android.core.LocalScoreSummary
 import app.pangyi.android.core.SavedVocabItem
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -30,16 +33,33 @@ class CloudAccountModelsTest {
                 today - 10 to 3
             )
         )
-        // savedWords = 2 (*10 = 20)
-        // checkInDays = 3 (*25 = 75)
-        // weekActivities = 4 + 2 = 6 (*5 = 30)  (today - 10 is outside last 7 days)
-        // total = 125
         val summary = CloudScoreCalculator.compute(prefs, todayEpochDay = today)
         assertEquals(2, summary.savedWords)
         assertEquals(3, summary.checkInDays)
         assertEquals(2, summary.streakDays)
         assertEquals(6, summary.weekActivities)
         assertEquals(125, summary.score)
+    }
+
+    @Test
+    fun platformFilterAndShareTextWork() {
+        val entries = listOf(
+            CloudLeaderboardEntry(1, "u1", "Anna", "ios", 900, 40, 12, 6, "2026-12-19T00:00:00Z", false),
+            CloudLeaderboardEntry(2, "u2", "Alex", "android", 700, 30, 10, 5, "2026-12-19T00:00:00Z", true),
+            CloudLeaderboardEntry(3, "u3", "Masha", "ios", 500, 20, 8, 3, "2026-12-19T00:00:00Z", false)
+        )
+        assertEquals(3, CloudScoreCalculator.filterLeaderboard(entries, LeaderboardPlatformFilter.ALL).size)
+        assertEquals(2, CloudScoreCalculator.filterLeaderboard(entries, LeaderboardPlatformFilter.IOS).size)
+        assertEquals(1, CloudScoreCalculator.filterLeaderboard(entries, LeaderboardPlatformFilter.ANDROID).size)
+
+        val share = CloudScoreCalculator.buildShareAchievementText(
+            displayName = "Alex",
+            summary = LocalScoreSummary(score = 700, savedWords = 30, checkInDays = 10, streakDays = 5, weekActivities = 20),
+            globalRank = 2
+        )
+        assertTrue(share.contains("第 2 名"))
+        assertTrue(share.contains("700 分"))
+        assertTrue(share.contains("Alex"))
     }
 
     @Test

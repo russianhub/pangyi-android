@@ -3,6 +3,7 @@ package app.pangyi.android.ui.account
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,10 +23,12 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
@@ -43,6 +46,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -68,6 +72,8 @@ import app.pangyi.android.core.CloudAccountClient
 import app.pangyi.android.core.CloudLeaderboardEntry
 import app.pangyi.android.core.CloudScoreCalculator
 import app.pangyi.android.core.DEFAULT_CLOUD_API_BASE_URL
+import app.pangyi.android.core.ExportUtils
+import app.pangyi.android.core.LeaderboardPlatformFilter
 import app.pangyi.android.core.PangyiBackupCodec
 import app.pangyi.android.ui.components.pangyiConfirm
 import app.pangyi.android.ui.components.pangyiTap
@@ -104,17 +110,30 @@ fun AccountAndRankingScreen(
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
 
+    var showRenameBox by remember { mutableStateOf(false) }
+    var renameDraft by remember(prefs.cloudDisplayName, prefs.cloudUsername) {
+        mutableStateOf(prefs.cloudDisplayName.ifBlank { prefs.cloudUsername })
+    }
+
     var isBusy by remember { mutableStateOf(false) }
     var statusBanner by remember { mutableStateOf<String?>(null) }
     var isErrorBanner by remember { mutableStateOf(false) }
 
     var leaderboard by remember { mutableStateOf<List<CloudLeaderboardEntry>>(emptyList()) }
     var myRankEntry by remember { mutableStateOf<CloudLeaderboardEntry?>(null) }
+    var platformFilter by remember { mutableStateOf(LeaderboardPlatformFilter.ALL) }
     var isLoadingBoard by remember { mutableStateOf(false) }
     var boardError by remember { mutableStateOf<String?>(null) }
 
     var showServerConfig by remember { mutableStateOf(false) }
     var serverUrlDraft by remember(prefs.cloudApiBaseUrl) { mutableStateOf(prefs.cloudApiBaseUrl) }
+
+    val filteredLeaderboard = remember(leaderboard, platformFilter) {
+        CloudScoreCalculator.filterLeaderboard(leaderboard, platformFilter)
+    }
+    val currentUserRankNumber = remember(myRankEntry, leaderboard) {
+        myRankEntry?.rank ?: leaderboard.firstOrNull { it.isCurrentUser }?.rank
+    }
 
     fun refreshLeaderboard() {
         scope.launch {
@@ -145,6 +164,17 @@ fun AccountAndRankingScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = {
+                        haptic.pangyiTap(prefs.hapticsEnabled)
+                        val shareText = CloudScoreCalculator.buildShareAchievementText(
+                            displayName = prefs.cloudDisplayName.ifBlank { prefs.cloudUsername },
+                            summary = localSummary,
+                            globalRank = currentUserRankNumber
+                        )
+                        ExportUtils.sharePlainText(context, "旁译俄语双端战绩", shareText)
+                    }) {
+                        Icon(Icons.Rounded.Share, contentDescription = "分享双端战绩")
+                    }
                     IconButton(onClick = {
                         haptic.pangyiTap(prefs.hapticsEnabled)
                         refreshLeaderboard()
@@ -312,7 +342,6 @@ fun AccountAndRankingScreen(
                                         }
                                         isErrorBanner = false
                                         password = ""
-                                        // Automatically push current score so user appears on cross-platform leaderboard immediately
                                         client.submitLeaderboard(auth.token, localSummary, auth.user.displayName)
                                         refreshLeaderboard()
                                     }.onFailure { err ->
@@ -360,21 +389,86 @@ fun AccountAndRankingScreen(
                                     )
                                 }
                             }
-                            IconButton(
-                                onClick = {
-                                    scope.launch {
-                                        isBusy = true
-                                        client.logout(prefs.cloudAuthToken)
-                                        prefsRepo.clearCloudSession()
-                                        statusBanner = "已退出当前云账号（本地学习记录完整保留）"
-                                        isErrorBanner = false
-                                        isBusy = false
-                                        refreshLeaderboard()
-                                    }
+                            Row {
+                                IconButton(onClick = { showRenameBox = !showRenameBox }) {
+                                    Icon(Icons.Rounded.Edit, contentDescription = "修改昵称")
                                 }
-                            ) {
-                                Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "退出登录")
+                                IconButton(
+                                    onClick = {
+                                        scope.launch {
+                                            isBusy = true
+                                            client.logout(prefs.cloudAuthToken)
+                                            prefsRepo.clearCloudSession()
+                                            statusBanner = "已退出当前云账号（本地学习记录完整保留）"
+                                            isErrorBanner = false
+                                            isBusy = false
+                                            refreshLeaderboard()
+                                        }
+                                    }
+                                ) {
+                                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "退出登录")
+                                }
                             }
+                        }
+
+                        AnimatedVisibility(visible = showRenameBox) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = renameDraft,
+                                    onValueChange = { renameDraft = it },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    label = { Text("修改榜单昵称") }
+                                )
+                                FilledTonalButton(
+                                    onClick = {
+                                        val clean = renameDraft.trim()
+                                        if (clean.isEmpty()) return@FilledTonalButton
+                                        scope.launch {
+                                            isBusy = true
+                                            prefsRepo.updateCloudDisplayName(clean)
+                                            val res = client.submitLeaderboard(prefs.cloudAuthToken, localSummary, clean)
+                                            res.onSuccess {
+                                                haptic.pangyiConfirm(prefs.hapticsEnabled)
+                                                statusBanner = "昵称已更新为「$clean」并同步至双端榜单"
+                                                isErrorBanner = false
+                                                showRenameBox = false
+                                                refreshLeaderboard()
+                                            }.onFailure { err ->
+                                                statusBanner = err.message ?: "昵称同步失败"
+                                                isErrorBanner = true
+                                            }
+                                            isBusy = false
+                                        }
+                                    },
+                                    enabled = !isBusy && renameDraft.trim().isNotEmpty()
+                                ) {
+                                    Text("保存")
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "学习后自动上报积分到双端榜",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = prefs.cloudAutoSyncEnabled,
+                                onCheckedChange = { enabled ->
+                                    haptic.pangyiTap(prefs.hapticsEnabled)
+                                    scope.launch { prefsRepo.updateCloudAutoSync(enabled) }
+                                }
+                            )
                         }
 
                         Button(
@@ -418,7 +512,7 @@ fun AccountAndRankingScreen(
                                         res.onSuccess { push ->
                                             prefsRepo.updateCloudLastSyncAt(push.updatedAt)
                                             haptic.pangyiConfirm(prefs.hapticsEnabled)
-                                            statusBanner = "学习进度（生词本/打卡/错题本）已加密上传至云端！"
+                                            statusBanner = "学习进度（生词本/打卡/错题本）已上传至云端！"
                                             isErrorBanner = false
                                         }.onFailure { err ->
                                             statusBanner = err.message ?: "云端备份上传失败"
@@ -478,12 +572,29 @@ fun AccountAndRankingScreen(
                 }
             }
 
-            // Cross-platform Live Leaderboard
+            // Cross-platform Live Leaderboard + Platform Filter Chips
             Text(
                 text = "🍎 iOS · 🤖 Android 双端实时总榜",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
+
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                LeaderboardPlatformFilter.entries.forEach { f ->
+                    val count = CloudScoreCalculator.filterLeaderboard(leaderboard, f).size
+                    FilterChip(
+                        selected = platformFilter == f,
+                        onClick = {
+                            haptic.pangyiTap(prefs.hapticsEnabled)
+                            platformFilter = f
+                        },
+                        label = { Text(if (leaderboard.isNotEmpty()) "${f.labelZh} ($count)" else f.labelZh) }
+                    )
+                }
+            }
 
             if (myRankEntry != null) {
                 Card(
@@ -538,10 +649,10 @@ fun AccountAndRankingScreen(
                         }
                     }
                 }
-            } else if (leaderboard.isEmpty()) {
+            } else if (filteredLeaderboard.isEmpty()) {
                 Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("总榜虚位以待", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text("当前筛选暂无上榜记录", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(
                             "登录并点击「立即上报我的积分到双端榜」，成为第一位登榜的旁译俄语学习者！",
                             style = MaterialTheme.typography.bodySmall,
@@ -551,7 +662,7 @@ fun AccountAndRankingScreen(
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    leaderboard.forEach { entry ->
+                    filteredLeaderboard.forEach { entry ->
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp),
