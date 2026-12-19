@@ -1,5 +1,7 @@
 package app.pangyi.android.ui.wordbooks
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +18,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Pause
@@ -50,6 +54,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pangyi.android.core.AppPreferences
@@ -61,6 +67,8 @@ import app.pangyi.android.core.WordBook
 import app.pangyi.android.core.WordBookItem
 import app.pangyi.android.ui.components.RussianSpeakControls
 import app.pangyi.android.ui.components.StressedRussianText
+import app.pangyi.android.ui.components.pangyiConfirm
+import app.pangyi.android.ui.components.pangyiTap
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -221,10 +229,19 @@ private fun FlashcardPane(
     tts: RussianTtsManager
 ) {
     if (words.isEmpty()) return
+    val haptic = LocalHapticFeedback.current
     var index by remember { mutableIntStateOf(0) }
     var revealed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val word = words[index % words.size]
+    val savedLemmas = remember(prefs.savedVocab) { prefs.savedVocab.map { it.lemma }.toSet() }
+    val isSaved = word.lemma in savedLemmas
+
+    val cardScale by animateFloatAsState(
+        targetValue = if (revealed) 1.01f else 0.985f,
+        animationSpec = tween(durationMillis = 180),
+        label = "flashcardScale"
+    )
 
     LaunchedEffect(index) {
         if (prefs.autoSpeakOnFlip) {
@@ -236,12 +253,40 @@ private fun FlashcardPane(
         progress = { ((index % words.size) + 1f) / words.size },
         modifier = Modifier.fillMaxWidth()
     )
-    Text("进度：${(index % words.size) + 1} / ${words.size}", style = MaterialTheme.typography.labelLarge)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("进度：${(index % words.size) + 1} / ${words.size}", style = MaterialTheme.typography.labelLarge)
+        IconButton(onClick = {
+            haptic.pangyiConfirm(prefs.hapticsEnabled)
+            scope.launch {
+                prefsRepo.toggleSaveVocab(
+                    Lexeme(word.id, word.lemma, word.stressed, word.meaningZh),
+                    LocalDate.now().toEpochDay()
+                )
+            }
+        }) {
+            Icon(
+                imageVector = if (isSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                contentDescription = "收藏生词",
+                tint = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
 
     ElevatedCard(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { revealed = !revealed },
+            .graphicsLayer {
+                scaleX = cardScale
+                scaleY = cardScale
+            }
+            .clickable {
+                haptic.pangyiTap(prefs.hapticsEnabled)
+                revealed = !revealed
+            },
         shape = RoundedCornerShape(22.dp)
     ) {
         Column(
@@ -258,8 +303,14 @@ private fun FlashcardPane(
                 style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold)
             )
             RussianSpeakControls(
-                onSpeakNormal = { tts.speak(word.lemma, prefs.speechRate.toFloat(), false) },
-                onSpeakSlow = { tts.speak(word.lemma, prefs.speechRate.toFloat(), true) }
+                onSpeakNormal = {
+                    haptic.pangyiTap(prefs.hapticsEnabled)
+                    tts.speak(word.lemma, prefs.speechRate.toFloat(), false)
+                },
+                onSpeakSlow = {
+                    haptic.pangyiTap(prefs.hapticsEnabled)
+                    tts.speak(word.lemma, prefs.speechRate.toFloat(), true)
+                }
             )
 
             if (revealed) {
@@ -269,7 +320,7 @@ private fun FlashcardPane(
                     Text(word.exampleZh, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
-                Text("点击卡片查看释义与例句", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("点击卡片翻面查看释义与例句", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -277,12 +328,15 @@ private fun FlashcardPane(
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedButton(
             onClick = {
+                haptic.pangyiTap(prefs.hapticsEnabled)
                 scope.launch {
                     val today = LocalDate.now().toEpochDay()
-                    prefsRepo.toggleSaveVocab(
-                        Lexeme(word.id, word.lemma, word.stressed, word.meaningZh),
-                        today
-                    )
+                    if (!isSaved) {
+                        prefsRepo.toggleSaveVocab(
+                            Lexeme(word.id, word.lemma, word.stressed, word.meaningZh),
+                            today
+                        )
+                    }
                     prefsRepo.recordStudyActivity(today, 1)
                 }
                 revealed = false
@@ -293,6 +347,7 @@ private fun FlashcardPane(
 
         Button(
             onClick = {
+                haptic.pangyiConfirm(prefs.hapticsEnabled)
                 scope.launch { prefsRepo.recordStudyActivity(LocalDate.now().toEpochDay(), 1) }
                 revealed = false
                 index++
@@ -310,6 +365,7 @@ private fun WordQuizPane(
     tts: RussianTtsManager
 ) {
     if (words.size < 4) return
+    val haptic = LocalHapticFeedback.current
     var pool by remember { mutableStateOf(words.shuffled()) }
     var wrongPool by remember { mutableStateOf<List<WordBookItem>>(emptyList()) }
     var idx by remember { mutableIntStateOf(0) }
@@ -384,7 +440,13 @@ private fun WordQuizPane(
                 .fillMaxWidth()
                 .clickable(enabled = !answered) {
                     selected = oIdx
-                    if (oIdx == correctIdx) score++ else wrongPool = wrongPool + target
+                    if (oIdx == correctIdx) {
+                        haptic.pangyiConfirm(prefs.hapticsEnabled)
+                        score++
+                    } else {
+                        haptic.pangyiTap(prefs.hapticsEnabled)
+                        wrongPool = wrongPool + target
+                    }
                     scope.launch { prefsRepo.recordStudyActivity(LocalDate.now().toEpochDay(), 1) }
                 },
             colors = CardDefaults.cardColors(containerColor = bg),
@@ -463,6 +525,7 @@ private fun SpellingPane(
     tts: RussianTtsManager
 ) {
     if (words.isEmpty()) return
+    val haptic = LocalHapticFeedback.current
     var idx by remember { mutableIntStateOf(0) }
     var input by remember { mutableStateOf("") }
     var checked by remember { mutableStateOf<Boolean?>(null) }
@@ -485,7 +548,6 @@ private fun SpellingPane(
                 placeholder = { Text("输入俄语拼写…") },
                 singleLine = true
             )
-            // Russian Quick-Letter Bar (matching iOS PR #34/#35)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -493,7 +555,10 @@ private fun SpellingPane(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 quickKeys.forEach { key ->
-                    AssistChip(onClick = { input += key }, label = { Text(key, fontWeight = FontWeight.Bold) })
+                    AssistChip(onClick = {
+                        haptic.pangyiTap(prefs.hapticsEnabled)
+                        input += key
+                    }, label = { Text(key, fontWeight = FontWeight.Bold) })
                 }
             }
 
@@ -510,7 +575,9 @@ private fun SpellingPane(
                     onClick = {
                         val expected = RussianTextProcessor.normalizedSearchKey(word.lemma)
                         val actual = RussianTextProcessor.normalizedSearchKey(input)
-                        checked = expected == actual
+                        val ok = expected == actual
+                        checked = ok
+                        if (ok) haptic.pangyiConfirm(prefs.hapticsEnabled) else haptic.pangyiTap(prefs.hapticsEnabled)
                         scope.launch { prefsRepo.recordStudyActivity(LocalDate.now().toEpochDay(), 1) }
                     },
                     modifier = Modifier.weight(1f)

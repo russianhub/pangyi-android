@@ -1,6 +1,7 @@
 package app.pangyi.android.ui.reading
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -39,6 +41,7 @@ import app.pangyi.android.core.AppPreferences
 import app.pangyi.android.core.NewsArticle
 import app.pangyi.android.core.ReadingArticle
 import app.pangyi.android.core.ReadingDataset
+import app.pangyi.android.core.RussianTextProcessor
 import app.pangyi.android.core.RussianTtsManager
 import app.pangyi.android.ui.components.RussianSpeakControls
 import app.pangyi.android.ui.components.StressedRussianText
@@ -56,6 +59,7 @@ fun ReadingScreen(
     var selectedNews by remember { mutableStateOf<NewsArticle?>(null) }
     var blindListen by remember { mutableStateOf(false) }
     var showChinese by remember { mutableStateOf(true) }
+    var showStress by remember { mutableStateOf(true) }
     val answers = remember { mutableStateMapOf<String, Int>() }
 
     Scaffold(
@@ -88,13 +92,22 @@ fun ReadingScreen(
             when {
                 selectedArticle != null -> {
                     val art = selectedArticle!!
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         FilterChip(selected = blindListen, onClick = { blindListen = !blindListen }, label = { Text("盲听隐藏俄文") })
+                        FilterChip(selected = showStress, onClick = { showStress = !showStress }, label = { Text(if (showStress) "红标重音：开" else "原汁无重音") })
                         FilterChip(selected = showChinese, onClick = { showChinese = !showChinese }, label = { Text("显示中文译文") })
                     }
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         val allSentences = art.paragraphs.flatMap { it.sentences }
                         items(allSentences, key = { it.id }) { s ->
+                            val textToRender = if (showStress) {
+                                s.stressedRu.ifBlank { s.ruText }
+                            } else {
+                                RussianTextProcessor.stripStress(s.ruText.ifBlank { s.stressedRu })
+                            }
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
@@ -102,8 +115,8 @@ fun ReadingScreen(
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     if (!blindListen) {
                                         StressedRussianText(
-                                            text = s.stressedRu.ifBlank { s.ruText },
-                                            prefs = prefs,
+                                            text = textToRender,
+                                            prefs = prefs.copy(showStressHighlights = prefs.showStressHighlights && showStress),
                                             style = MaterialTheme.typography.titleMedium
                                         )
                                     } else {
@@ -154,16 +167,29 @@ fun ReadingScreen(
 
                 selectedNews != null -> {
                     val news = selectedNews!!
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         FilterChip(selected = blindListen, onClick = { blindListen = !blindListen }, label = { Text("盲听模式") })
+                        FilterChip(selected = showStress, onClick = { showStress = !showStress }, label = { Text(if (showStress) "红标重音：开" else "原汁无重音") })
                         FilterChip(selected = showChinese, onClick = { showChinese = !showChinese }, label = { Text("显示译文") })
                     }
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(news.sentences, key = { it.id }) { s ->
+                            val textToRender = if (showStress) {
+                                s.stressedRu.ifBlank { s.ruText }
+                            } else {
+                                RussianTextProcessor.stripStress(s.ruText.ifBlank { s.stressedRu })
+                            }
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     if (!blindListen) {
-                                        StressedRussianText(text = s.stressedRu.ifBlank { s.ruText }, prefs = prefs, style = MaterialTheme.typography.titleMedium)
+                                        StressedRussianText(
+                                            text = textToRender,
+                                            prefs = prefs.copy(showStressHighlights = prefs.showStressHighlights && showStress),
+                                            style = MaterialTheme.typography.titleMedium
+                                        )
                                     } else {
                                         Text("🎧 盲听模式中", color = MaterialTheme.colorScheme.primary)
                                     }
