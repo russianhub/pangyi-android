@@ -28,6 +28,12 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
+import app.pangyi.android.core.StudyArenaClient
+import app.pangyi.android.core.PangyiStudyGoal
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -97,6 +103,11 @@ fun SettingsScreen(
     val haptic = LocalHapticFeedback.current
     var showImportBox by remember { mutableStateOf(false) }
     var importJsonText by remember { mutableStateOf("") }
+    val arenaClient = remember(prefs.cloudApiBaseUrl) { StudyArenaClient(prefs.cloudApiBaseUrl) }
+    var privacyBusy by remember { mutableStateOf(false) }
+    var privacyStatusText by remember { mutableStateOf<String?>(null) }
+    var privacyErrorText by remember { mutableStateOf<String?>(null) }
+    var showPublicConfirmDialog by remember { mutableStateOf(false) }
 
     val ttsAvailability by tts.availability.collectAsState()
     val ru = prefs.usesRussianUi
@@ -108,6 +119,90 @@ fun SettingsScreen(
     val cardBorder = if (isDark) PangyiCardBorderDark else PangyiCardBorderLight
     val station = remember(prefs.focusTotalSeconds) {
         TransSiberianStation.forTotalSeconds(prefs.focusTotalSeconds)
+    }
+
+    LaunchedEffect(prefs.cloudAuthToken, prefs.cloudApiBaseUrl) {
+        if (prefs.isCloudLoggedIn) {
+            arenaClient.getLeaderboardPrivacy(prefs.cloudAuthToken).onSuccess { resp ->
+                prefsRepo.updateCloudLeaderboardPublic(resp.leaderboardPublic)
+                privacyErrorText = null
+            }.onFailure {
+                // Fail-closed: keep local default (hidden) without fabricating success
+                privacyErrorText = if (ru) {
+                    "Не удалось получить настройки приватности с сервера (по умолчанию скрыто)."
+                } else {
+                    "暂未能从云端读取隐私配置，当前默认按隐藏处理。"
+                }
+            }
+        }
+    }
+
+    fun applyLeaderboardPrivacy(enablePublic: Boolean) {
+        if (!prefs.isCloudLoggedIn) {
+            privacyErrorText = if (ru) {
+                "Сначала войдите в облачный аккаунт, чтобы изменить участие в рейтингах."
+            } else {
+                "请先登录旁译账号后再修改排行榜公开设置。"
+            }
+            return
+        }
+        scope.launch {
+            privacyBusy = true
+            privacyErrorText = null
+            privacyStatusText = null
+            val res = arenaClient.setLeaderboardPrivacy(prefs.cloudAuthToken, enablePublic)
+            privacyBusy = false
+            res.onSuccess { resp ->
+                prefsRepo.updateCloudLeaderboardPublic(resp.leaderboardPublic)
+                haptic.pangyiConfirm(prefs.hapticsEnabled)
+                privacyStatusText = if (resp.leaderboardPublic) {
+                    if (ru) "Публичное участие включено и синхронизировано." else "已开启公开参与学习排行榜，跨端设置已同步。"
+                } else {
+                    if (ru) "Вы скрыты из всех открытых рейтингов. Личный прогресс сохранён." else "已关闭公开参与，你将立即从所有公开排行榜中隐藏，个人学习记录不受影响。"
+                }
+            }.onFailure { err ->
+                // Never fake success on network/server failure
+                privacyErrorText = if (ru) {
+                    "Не удалось сохранить настройку: ${err.message ?: "проверьте сеть"}"
+                } else {
+                    "保存失败，设置未生效：${err.message ?: "请检查网络连接后重试"}"
+                }
+            }
+        }
+    }
+
+    if (showPublicConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showPublicConfirmDialog = false },
+            title = {
+                Text(
+                    text = if (ru) "Включить публичное участие?" else "确认公开参与学习排行榜？",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = if (ru) {
+                        "Если включить эту настройку, ваше публичное имя, аватар и учебные результаты будут отображаться в рейтингах. После отключения вы скроетесь из всех открытых рейтингов, а личный прогресс обучения сохранится."
+                    } else {
+                        "开启后，你的公开昵称、头像及相关学习成绩将显示在排行榜中。关闭后，你将从所有公开排行榜中隐藏，个人学习记录不受影响。"
+                    }
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showPublicConfirmDialog = false
+                    applyLeaderboardPrivacy(true)
+                }) {
+                    Text(if (ru) "Подтвердить" else "确认公开")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPublicConfirmDialog = false }) {
+                    Text(if (ru) "Отмена" else "暂不公开")
+                }
+            }
+        )
     }
 
     Scaffold(
@@ -184,6 +279,133 @@ fun SettingsScreen(
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+
+            // MARK: - Privacy Settings (我的 → 隐私设置 → 公开参与学习排行榜)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, cardBorder)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = if (ru) "Конфиденциальность" else "隐私设置",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f).padding(end = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = if (ru) "Публичное участие в рейтингах" else "公开参与学习排行榜",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = if (ru) {
+                                    "Если включить эту настройку, ваше публичное имя, аватар и учебные результаты будут отображаться в рейтингах. После отключения вы скроетесь из всех открытых рейтингов, а личный прогресс обучения сохранится."
+                                } else {
+                                    "开启后，你的公开昵称、头像及相关学习成绩将显示在排行榜中。关闭后，你将从所有公开排行榜中隐藏，个人学习记录不受影响。"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (privacyBusy) {
+                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                        } else {
+                            Switch(
+                                checked = prefs.cloudLeaderboardPublic,
+                                enabled = !privacyBusy,
+                                onCheckedChange = { wantPublic ->
+                                    haptic.pangyiTap(prefs.hapticsEnabled)
+                                    if (wantPublic) {
+                                        if (!prefs.isCloudLoggedIn) {
+                                            applyLeaderboardPrivacy(true)
+                                        } else {
+                                            showPublicConfirmDialog = true
+                                        }
+                                    } else {
+                                        applyLeaderboardPrivacy(false)
+                                    }
+                                }
+                            )
+                        }
+                    }
+
+                    // Public Profile Preview (strictly public fields only — no email/phone/username/deviceId)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = if (ru) "Предпросмотр публичного профиля" else "公开资料预览",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = PangyiAvatar.resolved(prefs.cloudAvatarId).emoji,
+                                    fontSize = 24.sp
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = prefs.cloudDisplayName.ifBlank {
+                                            if (ru) "Публичное имя не задано" else "未设置公开昵称"
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "${station.emoji} ${if (ru) station.nameRu else station.nameZh} · ${PangyiStudyGoal.resolved(prefs.cloudStudyGoal).titleZh} · ${StudyArenaFallbackBuilder.formatDuration(prefs.effectiveTodayFocusSeconds)}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Text(
+                                text = if (ru) {
+                                    "Почта, телефон, логин и идентификаторы устройства никогда не публикуются."
+                                } else {
+                                    "邮箱、手机号、登录账号及设备标识绝不会在排行榜中公开。"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    if (privacyStatusText != null) {
+                        Text(
+                            text = privacyStatusText!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    if (privacyErrorText != null) {
+                        Text(
+                            text = privacyErrorText!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             }
 

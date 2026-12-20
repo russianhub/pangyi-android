@@ -29,6 +29,8 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -135,6 +137,8 @@ fun AccountAndRankingScreen(
     var selectedMottoRu by remember { mutableStateOf(prefs.cloudMottoRu) }
     var authBusy by remember { mutableStateOf(false) }
     var authHint by remember { mutableStateOf<String?>(null) }
+    var showDeleteAccountDialog by remember { mutableStateOf(false) }
+    var deleteBusy by remember { mutableStateOf(false) }
 
     val myStation = remember(prefs.focusTotalSeconds) {
         TransSiberianStation.forTotalSeconds(prefs.focusTotalSeconds)
@@ -168,8 +172,48 @@ fun AccountAndRankingScreen(
         }
     }
 
-    LaunchedEffect(selectedScope, selectedGoal, prefs.cloudAuthToken, prefs.focusTotalSeconds) {
+    LaunchedEffect(selectedScope, selectedGoal, prefs.cloudAuthToken, prefs.cloudLeaderboardPublic, prefs.focusTotalSeconds) {
         loadLeaderboard()
+    }
+
+    if (showDeleteAccountDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!deleteBusy) showDeleteAccountDialog = false },
+            title = { Text("确认永久注销账号？", fontWeight = FontWeight.Bold) },
+            text = { Text("注销后将删除云端账号、所有排行榜公开记录与同步数据，且不可恢复。") },
+            confirmButton = {
+                Button(
+                    enabled = !deleteBusy,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    onClick = {
+                        scope.launch {
+                            deleteBusy = true
+                            val tok = prefs.cloudAuthToken
+                            val delRes = if (tok.isNotBlank()) client.deleteAccount(tok) else Result.success(Unit)
+                            deleteBusy = false
+                            delRes.onSuccess {
+                                showDeleteAccountDialog = false
+                                board = null
+                                cheeredIds = emptySet()
+                                prefsRepo.clearCloudSession()
+                                Toast.makeText(context, "账号已注销并从所有公开排行榜移除", Toast.LENGTH_SHORT).show()
+                                loadLeaderboard()
+                            }.onFailure { err ->
+                                showDeleteAccountDialog = false
+                                Toast.makeText(context, "注销失败：${err.message ?: "请检查网络"}", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                ) {
+                    Text(if (deleteBusy) "注销中…" else "确认注销")
+                }
+            },
+            dismissButton = {
+                TextButton(enabled = !deleteBusy, onClick = { showDeleteAccountDialog = false }) {
+                    Text("取消")
+                }
+            }
+        )
     }
 
     Scaffold(
@@ -393,19 +437,30 @@ fun AccountAndRankingScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                OutlinedButton(onClick = {
-                                    scope.launch {
-                                        val tok = prefs.cloudAuthToken
-                                        if (tok.isNotBlank()) {
-                                            client.logout(tok)
-                                            cloudClient.logout(tok)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(onClick = {
+                                        scope.launch {
+                                            val tok = prefs.cloudAuthToken
+                                            if (tok.isNotBlank()) {
+                                                client.logout(tok)
+                                                cloudClient.logout(tok)
+                                            }
+                                            board = null
+                                            cheeredIds = emptySet()
+                                            prefsRepo.clearCloudSession()
+                                            Toast.makeText(context, "已安全退出云账号", Toast.LENGTH_SHORT).show()
+                                            loadLeaderboard()
                                         }
-                                        prefsRepo.clearCloudSession()
-                                        Toast.makeText(context, "已安全退出云账号", Toast.LENGTH_SHORT).show()
+                                    }) {
+                                        Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Text(" 退出")
                                     }
-                                }) {
-                                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Text(" 退出")
+                                    TextButton(
+                                        enabled = !deleteBusy,
+                                        onClick = { showDeleteAccountDialog = true }
+                                    ) {
+                                        Text("注销", color = MaterialTheme.colorScheme.error)
+                                    }
                                 }
                             }
                         }
@@ -563,7 +618,8 @@ fun AccountAndRankingScreen(
                                                     avatarId = resp.user.avatarId,
                                                     studyGoal = resp.user.studyGoal,
                                                     mottoRu = resp.user.mottoRu,
-                                                    userId = resp.user.id
+                                                    userId = resp.user.id,
+                                                    leaderboardPublic = resp.user.isLeaderboardPublic
                                                 )
                                                 password = ""
                                                 showAuthPanel = false
