@@ -43,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +72,10 @@ import app.pangyi.android.core.Lexeme
 import app.pangyi.android.core.LexiconStatus
 import app.pangyi.android.core.OfflineDataRepository
 import app.pangyi.android.core.RussianTtsManager
+import app.pangyi.android.core.SQLiteLexiconStore
+import app.pangyi.android.ui.dictionary.ProDictionaryDetailSheet
+import app.pangyi.android.ui.dictionary.parsePosBadge
+import kotlinx.coroutines.delay
 import app.pangyi.android.core.StudyArenaFallbackBuilder
 import app.pangyi.android.core.TransSiberianStation
 import app.pangyi.android.ui.components.StressedRussianText
@@ -102,6 +107,7 @@ fun StudyHomeScreen(
     prefs: AppPreferences,
     prefsRepo: AppPreferencesRepository,
     offlineRepo: OfflineDataRepository,
+    lexiconStore: SQLiteLexiconStore,
     lexiconStatus: LexiconStatus,
     tts: RussianTtsManager,
     onOpenDictionary: (String) -> Unit,
@@ -118,7 +124,20 @@ fun StudyHomeScreen(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
+    var inlineResults by remember { mutableStateOf<List<Lexeme>>(emptyList()) }
+    var selectedInlineLexeme by remember { mutableStateOf<Lexeme?>(null) }
     var spotlightOffset by remember { mutableIntStateOf(0) }
+    val savedLemmas = remember(prefs.savedVocab) { prefs.savedVocab.map { it.lemma }.toSet() }
+
+    LaunchedEffect(query) {
+        val q = query.trim()
+        if (q.isEmpty()) {
+            inlineResults = emptyList()
+            return@LaunchedEffect
+        }
+        delay(120)
+        inlineResults = lexiconStore.search(q, maxResults = 12)
+    }
 
     val isDark = when (prefs.theme) {
         AppThemePreference.SYSTEM -> isSystemInDarkTheme()
@@ -312,6 +331,96 @@ fun StudyHomeScreen(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // iOS Zero-Jump Inline Search Results right on StudyHome
+            if (query.trim().isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (inlineResults.isEmpty()) "未找到与「${query.trim()}」匹配的词条" else "即时离线结果（${inlineResults.size} 条）",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "进入完整词典 ›",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable {
+                            haptic.pangyiTap(prefs.hapticsEnabled)
+                            onOpenDictionary(query.trim())
+                        }
+                    )
+                }
+                inlineResults.forEach { lex ->
+                    val posBadge = remember(lex.gloss) { parsePosBadge(lex.gloss) }
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                haptic.pangyiTap(prefs.hapticsEnabled)
+                                selectedInlineLexeme = lex
+                            },
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, cardBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    StressedRussianText(
+                                        text = lex.stress.ifBlank { lex.lemma },
+                                        prefs = prefs,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                    )
+                                    if (posBadge != null) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = posBadge.second.copy(alpha = 0.12f)
+                                        ) {
+                                            Text(
+                                                text = posBadge.first,
+                                                color = posBadge.second,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = lex.gloss,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2
+                                )
+                            }
+                            IconButton(onClick = {
+                                haptic.pangyiTap(prefs.hapticsEnabled)
+                                tts.speak(lex.lemma, prefs.speechRate.toFloat(), false)
+                            }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.VolumeUp,
+                                    contentDescription = "朗读",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             if (prefs.recentSearches.isNotEmpty()) {
                 Row(
                     modifier = Modifier
@@ -635,6 +744,23 @@ fun StudyHomeScreen(
 
             Spacer(Modifier.height(14.dp))
         }
+    }
+
+    selectedInlineLexeme?.let { lex ->
+        ProDictionaryDetailSheet(
+            lexeme = lex,
+            prefs = prefs,
+            isSaved = lex.lemma in savedLemmas,
+            tts = tts,
+            onToggleSave = {
+                scope.launch {
+                    val today = LocalDate.now().toEpochDay()
+                    prefsRepo.toggleSaveVocab(lex, today)
+                    prefsRepo.recordStudyActivity(today, 1)
+                }
+            },
+            onDismiss = { selectedInlineLexeme = null }
+        )
     }
 }
 

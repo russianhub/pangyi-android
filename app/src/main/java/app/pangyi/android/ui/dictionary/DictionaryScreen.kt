@@ -1,6 +1,7 @@
 package app.pangyi.android.ui.dictionary
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -106,6 +107,7 @@ fun DictionaryScreen(
     var query by remember { mutableStateOf(initialQuery) }
     var results by remember { mutableStateOf<List<Lexeme>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
+    var selectedLexeme by remember { mutableStateOf<Lexeme?>(null) }
     val scope = rememberCoroutineScope()
     val savedIds = remember(prefs.savedVocab) { prefs.savedVocab.map { it.lemma }.toSet() }
 
@@ -288,7 +290,12 @@ fun DictionaryScreen(
                         val stressed = item.stress.ifBlank { item.lemma }
                         val posBadge = remember(item.gloss) { extractPosTagAndTint(item.gloss) }
                         Surface(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    haptic.pangyiTap(prefs.hapticsEnabled)
+                                    selectedLexeme = item
+                                },
                             shape = RoundedCornerShape(18.dp),
                             color = MaterialTheme.colorScheme.surface,
                             border = BorderStroke(1.dp, cardBorder)
@@ -405,5 +412,22 @@ fun DictionaryScreen(
                 }
             }
         }
+    }
+
+    selectedLexeme?.let { lex ->
+        ProDictionaryDetailSheet(
+            lexeme = lex,
+            prefs = prefs,
+            isSaved = lex.lemma in savedIds,
+            tts = tts,
+            onToggleSave = {
+                scope.launch {
+                    val today = LocalDate.now().toEpochDay()
+                    prefsRepo.toggleSaveVocab(lex, today)
+                    prefsRepo.recordStudyActivity(today, 1)
+                }
+            },
+            onDismiss = { selectedLexeme = null }
+        )
     }
 }

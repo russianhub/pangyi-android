@@ -177,6 +177,7 @@ fun PangyiAppRoot(
                     prefs = prefs,
                     prefsRepo = prefsRepo,
                     offlineRepo = offlineRepo,
+                    lexiconStore = lexiconStore,
                     lexiconStatus = lexiconStatus,
                     tts = tts,
                     onOpenDictionary = { query ->
