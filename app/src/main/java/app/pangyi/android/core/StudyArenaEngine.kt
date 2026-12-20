@@ -545,6 +545,11 @@ class StudyArenaClient(
                 connectTimeout = 10_000
                 readTimeout = 15_000
                 setRequestProperty("Accept", "application/json")
+                PangyiRequestSigner.signHeaders(
+                    method = method,
+                    pathOrUrl = path,
+                    rawBody = if (method.equals("GET", true) || method.equals("HEAD", true)) "" else body.orEmpty()
+                ).forEach { (k, v) -> setRequestProperty(k, v) }
                 if (!token.isNullOrBlank()) {
                     setRequestProperty("Authorization", "Bearer $token")
                 }
@@ -553,7 +558,6 @@ class StudyArenaClient(
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 }
             }
-            PangyiRequestSigner.sign(conn, bodyBytes)
             try {
                 if (body != null) {
                     conn.outputStream.use { it.write(bodyBytes) }

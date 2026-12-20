@@ -7,21 +7,20 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Signs outbound API requests using `PY-HMAC-V1` (HKDF-SHA256 derived key + HMAC-SHA256),
- * byte-for-byte identical to iOS `PangyiRequestSigner.swift` and Cloudflare Worker `security_guard.mjs`.
+ * 1:1 Android cryptographic port of iOS `PangyiRequestSigner.swift`
+ * and Cloudflare Worker `backend/src/security_guard.mjs` (`PY-HMAC-V1`).
  *
- * Headers attached:
- * - `X-PY-Client`: `android-v2`
- * - `X-PY-Timestamp`: Unix epoch seconds
- * - `X-PY-Nonce`: 32 lowercase hex characters (16 random bytes)
- * - `X-PY-Signature`: HMAC-SHA256(key, "METHOD\nPATHNAME\nTIMESTAMP\nNONCE\nSHA256_HEX(BODY)")
+ * Canonical signing string:
+ *   METHOD\nPATHNAME\nTIMESTAMP\nNONCE\nSHA256_HEX(RAW_BODY)
+ *
+ * Key derivation:
+ *   RFC 5869 HKDF-SHA256(ikm = reconstructMasterSeed(), salt = "py.api.hmac.v1.salt",
+ *                        info = "com.pangyi.ios.api.hmac.v1", length = 32 bytes)
  */
 object PangyiRequestSigner {
-    const val CLIENT_HEADER = "X-PY-Client"
-    const val TIMESTAMP_HEADER = "X-PY-Timestamp"
-    const val NONCE_HEADER = "X-PY-Nonce"
-    const val SIGNATURE_HEADER = "X-PY-Signature"
-    const val CLIENT_ID = "android-v2"
+    const val HEADER_TIMESTAMP = "X-PY-Timestamp"
+    const val HEADER_NONCE = "X-PY-Nonce"
+    const val HEADER_SIGNATURE = "X-PY-Signature"
 
     private val SHARD_A = intArrayOf(0x9E, 0x69, 0xD7, 0xCA, 0x62, 0x39, 0x26, 0xEC)
     private val SHARD_B = intArrayOf(0x1C, 0xE7, 0xC6, 0x1E, 0xEC, 0x9F, 0x7A, 0x31)
@@ -30,21 +29,27 @@ object PangyiRequestSigner {
 
     private val HKDF_SALT = "py.api.hmac.v1.salt".toByteArray(Charsets.UTF_8)
     private val HKDF_INFO = "com.pangyi.ios.api.hmac.v1".toByteArray(Charsets.UTF_8)
+
     private val secureRandom = SecureRandom()
 
-    @Volatile
-    private var cachedDerivedKey: ByteArray? = null
+    private val derivedKeyBytes: ByteArray by lazy {
+        hkdfSha256(
+            ikm = reconstructMasterSeed(),
+            salt = HKDF_SALT,
+            info = HKDF_INFO,
+            outputLength = 32
+        )
+    }
 
     internal fun reconstructMasterSeed(): ByteArray {
         val shards = arrayOf(SHARD_A, SHARD_B, SHARD_C, SHARD_D)
         val out = ByteArray(32)
         var pos = 0
         for (s in shards.indices) {
-            val shard = shards[s]
-            for (o in shard.indices) {
+            for (o in shards[s].indices) {
                 val globalIdx = s * 8 + o
                 val mask = ((globalIdx * 0x5D) and 0xFF) xor ((0xA7 + s * 0x1F) and 0xFF)
-                out[pos++] = ((shard[o] xor mask) and 0xFF).toByte()
+                out[pos++] = (shards[s][o] xor mask).toByte()
             }
         }
         return out
@@ -56,81 +61,87 @@ object PangyiRequestSigner {
         return mac.doFinal(data)
     }
 
-    /**
-     * RFC 5869 HKDF-SHA256 (32-byte output).
-     */
-    internal fun deriveSigningKey(customSeed: ByteArray? = null): ByteArray {
-        if (customSeed == null) {
-            cachedDerivedKey?.let { return it }
+    private fun hkdfSha256(ikm: ByteArray, salt: ByteArray, info: ByteArray, outputLength: Int): ByteArray {
+        val prk = hmacSha256(salt, ikm)
+        val out = ByteArray(outputLength)
+        var t = ByteArray(0)
+        var offset = 0
+        var counter: Byte = 1
+        while (offset < outputLength) {
+            val input = ByteArray(t.size + info.size + 1)
+            System.arraycopy(t, 0, input, 0, t.size)
+            System.arraycopy(info, 0, input, t.size, info.size)
+            input[input.size - 1] = counter
+            t = hmacSha256(prk, input)
+            val copyLen = minOf(t.size, outputLength - offset)
+            System.arraycopy(t, 0, out, offset, copyLen)
+            offset += copyLen
+            counter++
         }
-        val ikm = customSeed ?: reconstructMasterSeed()
-        val prk = hmacSha256(HKDF_SALT, ikm)
-        val infoWithCounter = ByteArray(HKDF_INFO.size + 1)
-        System.arraycopy(HKDF_INFO, 0, infoWithCounter, 0, HKDF_INFO.size)
-        infoWithCounter[HKDF_INFO.size] = 0x01
-        val okm = hmacSha256(prk, infoWithCounter)
-        if (customSeed == null) {
-            cachedDerivedKey = okm
-        }
-        return okm
+        return out
     }
 
-    fun bytesToHex(bytes: ByteArray): String {
-        val sb = StringBuilder(bytes.size * 2)
-        for (b in bytes) {
-            val v = b.toInt() and 0xFF
-            if (v < 0x10) sb.append('0')
-            sb.append(Integer.toHexString(v))
-        }
-        return sb.toString()
-    }
-
-    fun sha256Hex(data: ByteArray): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(data)
+    fun sha256Hex(rawBody: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(rawBody.toByteArray(Charsets.UTF_8))
         return bytesToHex(digest)
-    }
-
-    fun generateNonce(): String {
-        val bytes = ByteArray(16)
-        secureRandom.nextBytes(bytes)
-        return bytesToHex(bytes)
     }
 
     fun computeSignature(
         method: String,
-        pathname: String,
+        pathOrUrl: String,
         timestamp: String,
         nonce: String,
-        body: ByteArray = ByteArray(0),
-        customSeed: ByteArray? = null
+        rawBody: String = ""
     ): String {
-        val cleanPath = pathname.substringBefore('?').ifEmpty { "/" }
-        val bodyHash = sha256Hex(body)
-        val canonical = "${method.uppercase()}\n$cleanPath\n$timestamp\n$nonce\n$bodyHash"
-        val key = deriveSigningKey(customSeed)
-        val mac = hmacSha256(key, canonical.toByteArray(Charsets.UTF_8))
-        return bytesToHex(mac)
+        val pathname = pathOrUrl.substringBefore('?').ifBlank { "/" }
+        val bodyHash = sha256Hex(rawBody)
+        val canonical = "${method.uppercase()}\n$pathname\n$timestamp\n$nonce\n$bodyHash"
+        val sig = hmacSha256(derivedKeyBytes, canonical.toByteArray(Charsets.UTF_8))
+        return bytesToHex(sig)
     }
 
-    fun sign(
-        connection: HttpURLConnection,
-        bodyBytes: ByteArray = ByteArray(0),
-        nowEpochSeconds: Long = System.currentTimeMillis() / 1000L,
-        nonce: String = generateNonce()
-    ) {
-        val method = (connection.requestMethod ?: "GET").uppercase()
-        val pathname = connection.url.path.ifEmpty { "/" }
-        val ts = nowEpochSeconds.toString()
-        val sig = computeSignature(
+    fun signHeaders(
+        method: String,
+        pathOrUrl: String,
+        rawBody: String = "",
+        nowEpochSeconds: Long = System.currentTimeMillis() / 1000L
+    ): Map<String, String> {
+        val timestamp = nowEpochSeconds.toString()
+        val nonceBytes = ByteArray(16)
+        secureRandom.nextBytes(nonceBytes)
+        val nonce = bytesToHex(nonceBytes)
+        val signature = computeSignature(
             method = method,
-            pathname = pathname,
-            timestamp = ts,
+            pathOrUrl = pathOrUrl,
+            timestamp = timestamp,
             nonce = nonce,
-            body = bodyBytes
+            rawBody = rawBody
         )
-        connection.setRequestProperty(CLIENT_HEADER, CLIENT_ID)
-        connection.setRequestProperty(TIMESTAMP_HEADER, ts)
-        connection.setRequestProperty(NONCE_HEADER, nonce)
-        connection.setRequestProperty(SIGNATURE_HEADER, sig)
+        return mapOf(
+            HEADER_TIMESTAMP to timestamp,
+            HEADER_NONCE to nonce,
+            HEADER_SIGNATURE to signature
+        )
+    }
+
+    fun sign(conn: HttpURLConnection, bodyBytes: ByteArray = ByteArray(0)) {
+        val rawBody = String(bodyBytes, Charsets.UTF_8)
+        val pathname = conn.url?.path?.ifBlank { "/" } ?: "/"
+        val method = conn.requestMethod ?: "POST"
+        for ((k, v) in signHeaders(method = method, pathOrUrl = pathname, rawBody = rawBody)) {
+            conn.setRequestProperty(k, v)
+        }
+    }
+
+    private fun bytesToHex(bytes: ByteArray): String {
+        val hexChars = "0123456789abcdef"
+        val sb = StringBuilder(bytes.size * 2)
+        for (b in bytes) {
+            val v = b.toInt() and 0xFF
+            sb.append(hexChars[v ushr 4])
+            sb.append(hexChars[v and 0x0F])
+        }
+        return sb.toString()
     }
 }
