@@ -471,6 +471,47 @@ fun AccountAndRankingScreen(
                             }
                         }
 
+                        // 8 Russian Mottos (exact iOS PangyiRussianMottos)
+                        Text(
+                            text = "俄语学习座右铭",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            PangyiRussianMottos.all.forEach { motto ->
+                                FilterChip(
+                                    selected = selectedMottoRu == motto.ruStressed,
+                                    onClick = {
+                                        haptic.pangyiTap(prefs.hapticsEnabled)
+                                        selectedMottoRu = motto.ruStressed
+                                        scope.launch {
+                                            prefsRepo.updateArenaProfile(
+                                                displayName.ifBlank { prefs.cloudDisplayName },
+                                                selectedAvatarId,
+                                                selectedStudyGoal,
+                                                motto.ruStressed
+                                            )
+                                            if (prefs.isCloudLoggedIn) {
+                                                client.updateProfile(
+                                                    token = prefs.cloudAuthToken,
+                                                    displayName = displayName.ifBlank { prefs.cloudDisplayName },
+                                                    avatarId = selectedAvatarId,
+                                                    studyGoal = selectedStudyGoal,
+                                                    mottoRu = motto.ruStressed
+                                                )
+                                            }
+                                        }
+                                    },
+                                    label = { Text(motto.zh) }
+                                )
+                            }
+                        }
+
                         if (authHint != null) {
                             Text(
                                 text = authHint!!,

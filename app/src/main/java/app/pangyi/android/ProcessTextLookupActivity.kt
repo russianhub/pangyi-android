@@ -110,7 +110,8 @@ class ProcessTextLookupActivity : ComponentActivity() {
             PangyiTheme(prefs = prefs) {
                 Surface(
                     shape = RoundedCornerShape(24.dp),
-                    tonalElevation = 6.dp,
+                    color = MaterialTheme.colorScheme.background,
+                    tonalElevation = 0.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp)
@@ -180,7 +181,7 @@ class ProcessTextLookupActivity : ComponentActivity() {
                                     items(results) { item ->
                                         Card(
                                             colors = CardDefaults.cardColors(
-                                                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                                                containerColor = MaterialTheme.colorScheme.surface
                                             )
                                         ) {
                                             Column(modifier = Modifier.padding(12.dp)) {

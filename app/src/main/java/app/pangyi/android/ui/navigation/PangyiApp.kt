@@ -1,6 +1,10 @@
 package app.pangyi.android.ui.navigation
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.Alignment
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -155,10 +159,18 @@ fun PangyiAppRoot(
             }
         }
     ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter
+        ) {
         NavHost(
             navController = navController,
             startDestination = TopTab.HOME.route,
-            modifier = Modifier.padding(innerPadding)
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 780.dp)
         ) {
             composable(TopTab.HOME.route) {
                 StudyHomeScreen(
@@ -390,6 +402,7 @@ fun PangyiAppRoot(
                     onBack = { navController.popBackStack() }
                 )
             }
+        }
         }
     }
 }
