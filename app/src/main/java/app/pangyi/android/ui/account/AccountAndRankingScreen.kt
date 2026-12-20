@@ -88,7 +88,7 @@ import kotlinx.coroutines.launch
 
 /**
  * 1:1 mirror of iOS `StudyArenaViews.swift` + `AuthAccountViews.swift` (西伯利亚自习风云榜 & 旁译统一账号).
- * Connects to the exact same `/v1/arena/*` endpoints as iOS and seamlessly falls back to the
+ * Connects to the exact same `/v1/arena/...` endpoints as iOS and seamlessly falls back to the
  * identical Trans-Siberian companion board when offline (never showing raw HTTP 404/405 errors).
  */
 @OptIn(ExperimentalMaterial3Api::class)

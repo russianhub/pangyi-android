@@ -12,7 +12,7 @@ import java.time.Instant
 
 /**
  * Exact 1:1 port of iOS `Sources/PangyiCore/AuthAndArenaEngine.swift` & `backend/src/auth_arena.mjs`.
- * Shares the official `/v1/arena/*` and `/v1/study/heartbeat` endpoints with `pangyi-ios`.
+ * Shares the official `/v1/arena/...` and `/v1/study/heartbeat` endpoints with `pangyi-ios`.
  */
 enum class TransSiberianStation(
     val id: String,

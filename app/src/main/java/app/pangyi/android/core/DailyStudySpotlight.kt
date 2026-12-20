@@ -18,10 +18,10 @@ data class DailyRussianWord(
     val memoryTipZh: String
 ) {
     val plainRussian: String
-        get() = RussianTextProcessor.stripAcuteAccents(russianStressed)
+        get() = russianStressed.replace("\u0301", "")
 
     val plainExample: String
-        get() = RussianTextProcessor.stripAcuteAccents(exampleRuStressed)
+        get() = exampleRuStressed.replace("\u0301", "")
 }
 
 object DailyStudySpotlight {
