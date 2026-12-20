@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.time.Instant
 import java.time.LocalDate
 
 private val Context.pangyiDataStore by preferencesDataStore(name = "pangyi_prefs")
@@ -67,7 +68,18 @@ data class AppPreferences(
     val cloudLastRank: Int = 0,
     val focusTodaySeconds: Int = 0,
     val focusTotalSeconds: Int = 0,
-    val focusTodayEpochDay: Long = 0L
+    val focusTodayEpochDay: Long = 0L,
+    val cloudUserId: String = "",
+    val cloudLastSyncedUserId: String = "",
+    val cloudSyncAuthorized: Boolean = false,
+    val cloudSyncRevision: Int = 0,
+    val favoriteSentences: List<SyncSentenceEntryV2> = emptyList(),
+    val wordbookProgress: Map<String, SyncWordbookProgressV2> = emptyMap(),
+    val examScores: List<SyncExamScoreV2> = emptyList(),
+    val readingProgress: Map<String, SyncReadingProgressV2> = emptyMap(),
+    val readingNotes: List<SyncReadingNoteV2> = emptyList(),
+    val unlockedAchievements: List<String> = emptyList(),
+    val syncTombstones: SyncTombstonesV2 = SyncTombstonesV2()
 ) {
     val usesRussianUi: Boolean
         get() = interfaceLanguage.usesRussian
@@ -162,6 +174,17 @@ class AppPreferencesRepository(private val context: Context) {
         val FOCUS_TODAY_SECONDS = intPreferencesKey("focus_today_seconds")
         val FOCUS_TOTAL_SECONDS = intPreferencesKey("focus_total_seconds")
         val FOCUS_TODAY_EPOCH_DAY = longPreferencesKey("focus_today_epoch_day")
+        val CLOUD_USER_ID = stringPreferencesKey("cloud_user_id")
+        val CLOUD_LAST_SYNCED_USER_ID = stringPreferencesKey("cloud_last_synced_user_id")
+        val CLOUD_SYNC_AUTHORIZED = booleanPreferencesKey("cloud_sync_authorized")
+        val CLOUD_SYNC_REVISION = intPreferencesKey("cloud_sync_revision")
+        val FAVORITE_SENTENCES = stringPreferencesKey("favorite_sentences_json")
+        val WORDBOOK_PROGRESS = stringPreferencesKey("wordbook_progress_json")
+        val EXAM_SCORES = stringPreferencesKey("exam_scores_json")
+        val READING_PROGRESS = stringPreferencesKey("reading_progress_json")
+        val READING_NOTES = stringPreferencesKey("reading_notes_json")
+        val UNLOCKED_ACHIEVEMENTS = stringPreferencesKey("unlocked_achievements_json")
+        val SYNC_TOMBSTONES = stringPreferencesKey("sync_tombstones_json")
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.pangyiDataStore.data.map { prefs ->
@@ -180,6 +203,34 @@ class AppPreferencesRepository(private val context: Context) {
         val wrongIds = runCatching {
             prefs[Keys.EXAM_WRONG_IDS]?.let { json.decodeFromString<List<String>>(it) }
         }.getOrNull() ?: emptyList()
+
+        val favSentences = runCatching {
+            prefs[Keys.FAVORITE_SENTENCES]?.let { json.decodeFromString<List<SyncSentenceEntryV2>>(it) }
+        }.getOrNull() ?: emptyList()
+
+        val wbProgress = runCatching {
+            prefs[Keys.WORDBOOK_PROGRESS]?.let { json.decodeFromString<Map<String, SyncWordbookProgressV2>>(it) }
+        }.getOrNull() ?: emptyMap()
+
+        val examScores = runCatching {
+            prefs[Keys.EXAM_SCORES]?.let { json.decodeFromString<List<SyncExamScoreV2>>(it) }
+        }.getOrNull() ?: emptyList()
+
+        val readingProg = runCatching {
+            prefs[Keys.READING_PROGRESS]?.let { json.decodeFromString<Map<String, SyncReadingProgressV2>>(it) }
+        }.getOrNull() ?: emptyMap()
+
+        val readingNotes = runCatching {
+            prefs[Keys.READING_NOTES]?.let { json.decodeFromString<List<SyncReadingNoteV2>>(it) }
+        }.getOrNull() ?: emptyList()
+
+        val achievements = runCatching {
+            prefs[Keys.UNLOCKED_ACHIEVEMENTS]?.let { json.decodeFromString<List<String>>(it) }
+        }.getOrNull() ?: emptyList()
+
+        val tombstones = runCatching {
+            prefs[Keys.SYNC_TOMBSTONES]?.let { json.decodeFromString<SyncTombstonesV2>(it) }
+        }.getOrNull() ?: SyncTombstonesV2()
 
         AppPreferences(
             interfaceLanguage = prefs[Keys.INTERFACE_LANGUAGE]?.let {
@@ -218,7 +269,18 @@ class AppPreferencesRepository(private val context: Context) {
             cloudLastRank = prefs[Keys.CLOUD_LAST_RANK] ?: 0,
             focusTodaySeconds = prefs[Keys.FOCUS_TODAY_SECONDS] ?: 0,
             focusTotalSeconds = prefs[Keys.FOCUS_TOTAL_SECONDS] ?: 0,
-            focusTodayEpochDay = prefs[Keys.FOCUS_TODAY_EPOCH_DAY] ?: 0L
+            focusTodayEpochDay = prefs[Keys.FOCUS_TODAY_EPOCH_DAY] ?: 0L,
+            cloudUserId = prefs[Keys.CLOUD_USER_ID] ?: "",
+            cloudLastSyncedUserId = prefs[Keys.CLOUD_LAST_SYNCED_USER_ID] ?: "",
+            cloudSyncAuthorized = prefs[Keys.CLOUD_SYNC_AUTHORIZED] ?: false,
+            cloudSyncRevision = prefs[Keys.CLOUD_SYNC_REVISION] ?: 0,
+            favoriteSentences = favSentences,
+            wordbookProgress = wbProgress,
+            examScores = examScores,
+            readingProgress = readingProg,
+            readingNotes = readingNotes,
+            unlockedAchievements = achievements,
+            syncTombstones = tombstones
         )
     }
 
@@ -228,15 +290,37 @@ class AppPreferencesRepository(private val context: Context) {
         displayName: String,
         avatarId: String? = null,
         studyGoal: String? = null,
-        mottoRu: String? = null
+        mottoRu: String? = null,
+        userId: String? = null
     ) {
         context.pangyiDataStore.edit {
+            val prevUserId = it[Keys.CLOUD_LAST_SYNCED_USER_ID] ?: ""
+            val cleanUid = userId?.trim().orEmpty()
+            if (cleanUid.isNotEmpty()) {
+                it[Keys.CLOUD_USER_ID] = cleanUid
+                if (prevUserId.isNotEmpty() && prevUserId != cleanUid) {
+                    // Account switch: reset sync revision & require re-confirmation before pushing
+                    it[Keys.CLOUD_SYNC_REVISION] = 0
+                }
+            }
             it[Keys.CLOUD_AUTH_TOKEN] = token
             it[Keys.CLOUD_USERNAME] = username
             it[Keys.CLOUD_DISPLAY_NAME] = displayName
             if (!avatarId.isNullOrBlank()) it[Keys.CLOUD_AVATAR_ID] = avatarId
             if (!studyGoal.isNullOrBlank()) it[Keys.CLOUD_STUDY_GOAL] = studyGoal
             if (!mottoRu.isNullOrBlank()) it[Keys.CLOUD_MOTTO_RU] = mottoRu
+        }
+    }
+
+    suspend fun updateCloudSyncAuthorized(authorized: Boolean) {
+        context.pangyiDataStore.edit { it[Keys.CLOUD_SYNC_AUTHORIZED] = authorized }
+    }
+
+    suspend fun recordCloudSyncState(revision: Int, syncedAtISO: String, userId: String) {
+        context.pangyiDataStore.edit {
+            if (revision >= 0) it[Keys.CLOUD_SYNC_REVISION] = revision
+            if (syncedAtISO.isNotBlank()) it[Keys.CLOUD_LAST_SYNC_AT] = syncedAtISO
+            if (userId.isNotBlank()) it[Keys.CLOUD_LAST_SYNCED_USER_ID] = userId
         }
     }
 
@@ -379,7 +463,9 @@ class AppPreferencesRepository(private val context: Context) {
 
     suspend fun mergeCloudSnapshotJson(
         rawJson: String,
-        currentPrefs: AppPreferences
+        currentPrefs: AppPreferences,
+        remoteRevision: Int? = null,
+        syncedAtISO: String? = null
     ): Result<CrossPlatformMergeOutcome> {
         val merged = CrossPlatformSyncBridge.parseAndMerge(rawJson, currentPrefs)
         val outcome = merged.getOrElse { return Result.failure(it) }
@@ -388,6 +474,32 @@ class AppPreferencesRepository(private val context: Context) {
             prefs[Keys.HEATMAP] = json.encodeToString(outcome.mergedHeatmap)
             prefs[Keys.RECENT_SEARCHES] = json.encodeToString(outcome.mergedRecentSearches)
             prefs[Keys.EXAM_WRONG_IDS] = json.encodeToString(outcome.mergedExamWrongIds)
+            prefs[Keys.FAVORITE_SENTENCES] = json.encodeToString(outcome.mergedSentences)
+            prefs[Keys.WORDBOOK_PROGRESS] = json.encodeToString(outcome.mergedWordbookProgress)
+            prefs[Keys.EXAM_SCORES] = json.encodeToString(outcome.mergedExamScores)
+            prefs[Keys.READING_PROGRESS] = json.encodeToString(outcome.mergedReadingProgress)
+            prefs[Keys.READING_NOTES] = json.encodeToString(outcome.mergedReadingNotes)
+            prefs[Keys.UNLOCKED_ACHIEVEMENTS] = json.encodeToString(outcome.mergedAchievements)
+            prefs[Keys.SYNC_TOMBSTONES] = json.encodeToString(outcome.mergedTombstones)
+            if (outcome.mergedFocusTotalSeconds > (prefs[Keys.FOCUS_TOTAL_SECONDS] ?: 0)) {
+                prefs[Keys.FOCUS_TOTAL_SECONDS] = outcome.mergedFocusTotalSeconds
+            }
+            outcome.mergedDailyReviewGoal?.let { prefs[Keys.DAILY_GOAL] = it.coerceIn(5, 100) }
+            outcome.mergedProfile?.let { prof ->
+                if (prof.displayName.isNotBlank()) prefs[Keys.CLOUD_DISPLAY_NAME] = prof.displayName
+                if (prof.avatarId.isNotBlank()) prefs[Keys.CLOUD_AVATAR_ID] = prof.avatarId
+                if (prof.studyGoal.isNotBlank()) prefs[Keys.CLOUD_STUDY_GOAL] = prof.studyGoal
+                if (prof.mottoRu.isNotBlank()) prefs[Keys.CLOUD_MOTTO_RU] = prof.mottoRu
+            }
+            if (remoteRevision != null && remoteRevision > 0) {
+                prefs[Keys.CLOUD_SYNC_REVISION] = remoteRevision
+            }
+            if (!syncedAtISO.isNullOrBlank()) {
+                prefs[Keys.CLOUD_LAST_SYNC_AT] = syncedAtISO
+            }
+            if (currentPrefs.cloudUserId.isNotBlank()) {
+                prefs[Keys.CLOUD_LAST_SYNCED_USER_ID] = currentPrefs.cloudUserId
+            }
         }
         return Result.success(outcome)
     }
@@ -442,9 +554,17 @@ class AppPreferencesRepository(private val context: Context) {
                 prefs[Keys.SAVED_VOCAB]?.let { json.decodeFromString<List<SavedVocabItem>>(it) }
             }.getOrNull()?.toMutableList() ?: mutableListOf()
 
+            val tombs = runCatching {
+                prefs[Keys.SYNC_TOMBSTONES]?.let { json.decodeFromString<SyncTombstonesV2>(it) }
+            }.getOrNull() ?: SyncTombstonesV2()
             val existingIdx = current.indexOfFirst { it.id == lexeme.id || it.lemma == lexeme.lemma }
             if (existingIdx >= 0) {
-                current.removeAt(existingIdx)
+                val removed = current.removeAt(existingIdx)
+                val nowIso = Instant.now().toString()
+                val updatedVocabTombs = tombs.vocab
+                    .filterNot { it.id.equals(removed.id, ignoreCase = true) || it.id.equals(removed.lemma, ignoreCase = true) } +
+                    SyncTombstoneEntry(id = removed.id, deletedAtISO = nowIso)
+                prefs[Keys.SYNC_TOMBSTONES] = json.encodeToString(tombs.copy(vocab = updatedVocabTombs.takeLast(500)))
             } else {
                 current.add(
                     0,
@@ -457,6 +577,11 @@ class AppPreferencesRepository(private val context: Context) {
                         nextReviewEpochDay = todayEpochDay
                     )
                 )
+                // Re-adding removes any older tombstone for this word
+                val cleanedTombs = tombs.vocab.filterNot {
+                    it.id.equals(lexeme.id, ignoreCase = true) || it.id.equals(lexeme.lemma, ignoreCase = true)
+                }
+                prefs[Keys.SYNC_TOMBSTONES] = json.encodeToString(tombs.copy(vocab = cleanedTombs))
             }
             prefs[Keys.SAVED_VOCAB] = json.encodeToString(current)
         }

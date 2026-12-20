@@ -233,13 +233,15 @@ private data class ArenaRegisterReq(
     val displayName: String,
     val avatarId: String,
     val studyGoal: String,
-    val mottoRu: String
+    val mottoRu: String,
+    val platform: String = "android"
 )
 
 @Serializable
 private data class ArenaLoginReq(
-    val account: String,
-    val password: String
+    val identifier: String,
+    val password: String,
+    val platform: String = "android"
 )
 
 @Serializable
@@ -258,8 +260,14 @@ private data class ArenaHeartbeatReq(
 
 @Serializable
 private data class ArenaCheerReq(
-    val targetUserId: String,
+    val toUserId: String,
     val cheerType: String
+)
+
+@Serializable
+private data class ArenaErrorEnvelope(
+    val error: String? = null,
+    val message: String? = null
 )
 
 object StudyArenaFallbackBuilder {
@@ -463,9 +471,16 @@ class StudyArenaClient(
     suspend fun login(account: String, password: String): Result<ArenaAuthResponse> = requestJson(
         method = "POST",
         path = "/v1/arena/login",
-        body = json.encodeToString(ArenaLoginReq(account = account.trim(), password = password)),
+        body = json.encodeToString(ArenaLoginReq(identifier = account.trim(), password = password, platform = "android")),
         token = null
     )
+
+    suspend fun logout(token: String): Result<Unit> = requestJson<ArenaCheerResponse>(
+        method = "POST",
+        path = "/v1/arena/logout",
+        body = "{}",
+        token = token
+    ).map { Unit }
 
     suspend fun updateProfile(
         token: String,
@@ -513,7 +528,7 @@ class StudyArenaClient(
     ): Result<ArenaCheerResponse> = requestJson(
         method = "POST",
         path = "/v1/arena/cheer",
-        body = json.encodeToString(ArenaCheerReq(targetUserId, cheerType.id)),
+        body = json.encodeToString(ArenaCheerReq(toUserId = targetUserId, cheerType = cheerType.id)),
         token = token
     )
 
@@ -524,10 +539,11 @@ class StudyArenaClient(
         token: String?
     ): Result<T> = withContext(Dispatchers.IO) {
         runCatching {
+            val bodyBytes = body?.toByteArray(Charsets.UTF_8) ?: ByteArray(0)
             val conn = (URL("$cleanBaseUrl$path").openConnection() as HttpURLConnection).apply {
                 requestMethod = method
-                connectTimeout = 9000
-                readTimeout = 12000
+                connectTimeout = 10_000
+                readTimeout = 15_000
                 setRequestProperty("Accept", "application/json")
                 if (!token.isNullOrBlank()) {
                     setRequestProperty("Authorization", "Bearer $token")
@@ -537,17 +553,24 @@ class StudyArenaClient(
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 }
             }
-            if (body != null) {
-                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            PangyiRequestSigner.sign(conn, bodyBytes)
+            try {
+                if (body != null) {
+                    conn.outputStream.use { it.write(bodyBytes) }
+                }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                if (code !in 200..299) {
+                    val envErr = runCatching { json.decodeFromString<ArenaErrorEnvelope>(raw) }.getOrNull()
+                    throw IllegalStateException(
+                        PangyiErrorMapper.toUserMessage(code, envErr?.error, envErr?.message)
+                    )
+                }
+                json.decodeFromString<T>(raw)
+            } finally {
+                conn.disconnect()
             }
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            conn.disconnect()
-            if (code !in 200..299) {
-                throw IllegalStateException("HTTP $code")
-            }
-            json.decodeFromString<T>(raw)
         }
     }
 }

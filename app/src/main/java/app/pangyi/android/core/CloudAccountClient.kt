@@ -7,10 +7,12 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.BufferedReader
 import java.io.InputStreamReader
-import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
+import java.time.Instant
 import java.time.LocalDate
+import java.util.UUID
 
 const val DEFAULT_CLOUD_API_BASE_URL = "https://pangyi-ios-api.knm376870.workers.dev"
 
@@ -70,7 +72,9 @@ data class CloudLeaderboardSubmitResponse(
 data class CloudSyncPushResponse(
     val ok: Boolean,
     val updatedAt: String,
-    val schemaVersion: Int
+    val schemaVersion: Int,
+    val revision: Int = 1,
+    val deduplicated: Boolean = false
 )
 
 @Serializable
@@ -79,7 +83,38 @@ data class CloudSyncPullResponse(
     val payloadJson: String? = null,
     val schemaVersion: Int? = null,
     val platform: String? = null,
+    val updatedAt: String? = null,
+    val revision: Int = 0,
+    val deviceId: String? = null
+)
+
+@Serializable
+data class CloudSyncConflictBody(
+    val error: String = "sync_conflict",
+    val serverRevision: Int = 0,
+    val payloadJson: String? = null,
+    val schemaVersion: Int? = null,
+    val platform: String? = null,
     val updatedAt: String? = null
+)
+
+class CloudSyncConflictException(val conflict: CloudSyncConflictBody) :
+    IllegalStateException("云端已有更新版本（rev=${conflict.serverRevision}），正在自动合并重试")
+
+@Serializable
+data class OnlineTranslateResponse(
+    val translation: String = ""
+)
+
+@Serializable
+data class CloudHealthResponse(
+    val ok: Boolean = false,
+    val service: String = "",
+    val apiVersion: String = "",
+    val environment: String = "",
+    val translateEnabled: Boolean = false,
+    val requireClientSignature: Boolean = false,
+    val syncProtocolVersion: Int = 1
 )
 
 @Serializable
@@ -115,14 +150,26 @@ private data class CloudLeaderboardTopRequest(
 @Serializable
 private data class CloudSyncPushRequest(
     val payloadJson: String,
-    val schemaVersion: Int = 1,
-    val platform: String = "android"
+    val schemaVersion: Int = 2,
+    val platform: String = "android",
+    val baseRevision: Int? = null,
+    val idempotencyKey: String? = null,
+    val deviceId: String? = null,
+    val clientUpdatedAt: String? = null
+)
+
+@Serializable
+private data class OnlineTranslateRequest(
+    val text: String,
+    val source: String,
+    val target: String
 )
 
 @Serializable
 private data class CloudErrorBody(
     val error: String? = null,
-    val message: String? = null
+    val message: String? = null,
+    val retryAfterSeconds: Int? = null
 )
 
 data class LocalScoreSummary(
@@ -194,12 +241,74 @@ object CloudScoreCalculator {
     }
 }
 
+object PangyiErrorMapper {
+    fun toUserMessage(httpCode: Int, serverCode: String?, serverMessage: String? = null, ru: Boolean = false): String {
+        return when (serverCode) {
+            "invalid_client_signature", "signature_expired", "signature_replayed" ->
+                if (ru) "Ошибка подписи запроса (проверьте системное время)." else "请求签名校验未通过，请确认设备时间准确后重试。"
+            "rate_limited" ->
+                if (ru) "Слишком много запросов. Повторите через минуту." else "请求过于频繁，请稍候一分钟后再试。"
+            "unauthorized" ->
+                if (ru) "Сессия истекла. Войдите снова." else "登录状态已失效，请重新登录。"
+            "invalid_credentials" ->
+                if (ru) "Неверный логин или пароль." else "用户名/邮箱或密码不正确，请核对后重试。"
+            "username_taken" ->
+                if (ru) "Имя пользователя уже занято." else "该用户名已被注册，请换一个或直接登录。"
+            "email_taken" ->
+                if (ru) "Эта почта уже зарегистрирована." else "该邮箱已被注册，请直接登录。"
+            "translate_disabled" ->
+                if (ru) "Онлайн-перевод временно отключён на сервере; доступен оффлайн-разбор." else "在线翻译当前未开启，已为你保留离线拆解与词典对照。"
+            "quota_exceeded" ->
+                if (ru) "Дневной лимит онлайн-запросов исчерпан." else "今日在线额度已达上限，请明天再试，离线功能不受影响。"
+            "upstream_translation_timeout" ->
+                if (ru) "Время ожидания перевода истекло. Попробуйте снова." else "在线翻译响应超时，原输入已保留，请重试或使用离线辅译。"
+            "upstream_translation_failed", "empty_upstream_translation", "provider_unconfigured" ->
+                if (ru) "Сервис перевода временно недоступен." else "上游翻译服务暂不可用，请稍后重试。"
+            "sync_conflict" ->
+                if (ru) "Обнаружена более новая облачная копия." else "检测到云端有更新的同步版本，正在自动合并。"
+            "already_cheered_today" ->
+                if (ru) "Вы уже поддержали этого участника сегодня." else "今天已经给这位战友递过茶啦，明天再来！"
+            else -> when {
+                !serverMessage.isNullOrBlank() -> serverMessage
+                httpCode == 404 -> if (ru) "Сервис не найден (404)." else "云端接口尚未部署（HTTP 404）。"
+                httpCode == 401 -> if (ru) "Требуется вход (401)." else "登录状态已失效或鉴权未通过（HTTP 401）。"
+                httpCode == 408 || httpCode == 504 || httpCode == 524 ->
+                    if (ru) "Превышено время ожидания ответа." else "网络请求超时，请检查网络后重试。"
+                httpCode == 409 -> if (ru) "Конфликт данных (409)." else "数据冲突或用户名已存在（HTTP 409）。"
+                httpCode == 429 -> if (ru) "Превышен лимит запросов (429)." else "请求频率或额度已达上限（HTTP 429）。"
+                else -> if (ru) "Ошибка сервера (HTTP $httpCode)." else "云端服务响应异常（HTTP $httpCode）。"
+            }
+        }
+    }
+}
+
 class CloudAccountClient(
     private val baseUrl: String = DEFAULT_CLOUD_API_BASE_URL
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
+    }
+
+    suspend fun checkHealth(): Result<CloudHealthResponse> = withContext(Dispatchers.IO) {
+        runCatching {
+            val normalizedBase = baseUrl.trim().trimEnd('/').ifBlank { DEFAULT_CLOUD_API_BASE_URL }
+            val conn = (URL("$normalizedBase/v1/health").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 8_000
+                readTimeout = 8_000
+                setRequestProperty("Accept", "application/json")
+            }
+            try {
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                if (code !in 200..299) throw IllegalStateException("HTTP $code")
+                json.decodeFromString<CloudHealthResponse>(raw)
+            } finally {
+                conn.disconnect()
+            }
+        }
     }
 
     suspend fun register(
@@ -271,14 +380,21 @@ class CloudAccountClient(
     suspend fun pushSyncSnapshot(
         token: String,
         payloadJson: String,
-        schemaVersion: Int = 1
+        schemaVersion: Int = 2,
+        baseRevision: Int? = null,
+        idempotencyKey: String = UUID.randomUUID().toString(),
+        deviceId: String? = null
     ): Result<CloudSyncPushResponse> = postJson(
         path = "/v1/sync/push",
         body = json.encodeToString(
             CloudSyncPushRequest(
                 payloadJson = payloadJson,
                 schemaVersion = schemaVersion,
-                platform = "android"
+                platform = "android",
+                baseRevision = baseRevision,
+                idempotencyKey = idempotencyKey,
+                deviceId = deviceId,
+                clientUpdatedAt = Instant.now().toString()
             )
         ),
         bearerToken = token
@@ -290,19 +406,38 @@ class CloudAccountClient(
         bearerToken = token
     ) { json.decodeFromString<CloudSyncPullResponse>(it) }
 
+    suspend fun translateOnline(
+        text: String,
+        source: String,
+        target: String
+    ): Result<OnlineTranslateResponse> = postJson(
+        path = "/v1/translate",
+        body = json.encodeToString(
+            OnlineTranslateRequest(
+                text = text.trim(),
+                source = source,
+                target = target
+            )
+        ),
+        bearerToken = null,
+        readTimeoutMs = 25_000
+    ) { json.decodeFromString<OnlineTranslateResponse>(it) }
+
     private suspend fun <T> postJson(
         path: String,
         body: String,
         bearerToken: String?,
+        readTimeoutMs: Int = 15_000,
         decode: (String) -> T
     ): Result<T> = withContext(Dispatchers.IO) {
         runCatching {
             val normalizedBase = baseUrl.trim().trimEnd('/').ifBlank { DEFAULT_CLOUD_API_BASE_URL }
+            val bodyBytes = body.toByteArray(Charsets.UTF_8)
             val url = URL("$normalizedBase$path")
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 15_000
-                readTimeout = 15_000
+                connectTimeout = 12_000
+                readTimeout = readTimeoutMs
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 setRequestProperty("Accept", "application/json")
@@ -310,11 +445,9 @@ class CloudAccountClient(
                     setRequestProperty("Authorization", "Bearer $bearerToken")
                 }
             }
+            PangyiRequestSigner.sign(conn, bodyBytes)
             try {
-                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
-                    writer.write(body)
-                    writer.flush()
-                }
+                conn.outputStream.use { it.write(bodyBytes) }
                 val code = conn.responseCode
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
                 val raw = stream?.let { s ->
@@ -325,16 +458,17 @@ class CloudAccountClient(
                     decode(raw)
                 } else {
                     val errMsg = runCatching { json.decodeFromString<CloudErrorBody>(raw) }.getOrNull()
-                    val readable = when {
-                        code == 404 -> "云端接口尚未部署（HTTP 404），请先部署新版 Cloudflare Worker 后端"
-                        code == 401 -> "登录状态已失效或账号密码不正确"
-                        code == 409 -> "该用户名已被注册，请换一个或直接登录"
-                        !errMsg?.message.isNullOrBlank() -> errMsg!!.message!!
-                        !errMsg?.error.isNullOrBlank() -> errMsg!!.error!!
-                        else -> "云端服务响应异常（HTTP $code）"
+                    if (code == 409 && errMsg?.error == "sync_conflict") {
+                        val conflict = runCatching { json.decodeFromString<CloudSyncConflictBody>(raw) }
+                            .getOrDefault(CloudSyncConflictBody())
+                        throw CloudSyncConflictException(conflict)
                     }
-                    throw IllegalStateException(readable)
+                    throw IllegalStateException(
+                        PangyiErrorMapper.toUserMessage(code, errMsg?.error, errMsg?.message)
+                    )
                 }
+            } catch (e: SocketTimeoutException) {
+                throw IllegalStateException(PangyiErrorMapper.toUserMessage(504, "upstream_translation_timeout"))
             } finally {
                 conn.disconnect()
             }
