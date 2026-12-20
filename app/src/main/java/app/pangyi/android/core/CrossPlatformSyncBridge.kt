@@ -17,7 +17,7 @@ data class SyncProfileV2(
     val avatarId: String = "matryoshka",
     val studyGoal: String = "cet4",
     val mottoRu: String = "Терпе́ние и труд всё перетру́т",
-    val isAnonymousOnBoard: Boolean = false,
+    val isAnonymousOnBoard: Boolean = true,
     val updatedAtISO: String = ""
 )
 

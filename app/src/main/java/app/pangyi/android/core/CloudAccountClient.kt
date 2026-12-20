@@ -28,8 +28,13 @@ data class CloudUser(
     val username: String,
     val displayName: String,
     val platform: String,
-    val createdAt: String
-)
+    val createdAt: String,
+    val leaderboardPublic: Boolean? = null,
+    val isAnonymousOnBoard: Boolean? = null
+) {
+    val isLeaderboardPublic: Boolean
+        get() = leaderboardPublic == true
+}
 
 @Serializable
 data class CloudAuthResponse(
@@ -54,13 +59,15 @@ data class CloudLeaderboardEntry(
 @Serializable
 data class CloudLeaderboardResponse(
     val entries: List<CloudLeaderboardEntry> = emptyList(),
-    val myRank: CloudLeaderboardEntry? = null
+    val myRank: CloudLeaderboardEntry? = null,
+    val totalLearners: Int? = null
 )
 
 @Serializable
 data class CloudLeaderboardSubmitResponse(
     val ok: Boolean,
-    val rank: Int,
+    val leaderboardPublic: Boolean? = null,
+    val rank: Int? = null,
     val score: Int,
     val savedWords: Int,
     val checkInDays: Int,

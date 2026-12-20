@@ -96,6 +96,7 @@ enum class PangyiStudyGoal(val id: String, val titleZh: String) {
 enum class ArenaLeaderboardScope(val id: String, val titleZh: String) {
     TODAY("today", "今日风云"),
     WEEK("week", "本周热榜"),
+    MONTH("month", "本月榜"),
     LEAGUE("league", "同站联赛"),
     TOTAL("total", "总学时榜")
 }
@@ -160,10 +161,23 @@ data class ArenaUserProfile(
     val avatarId: String = "matryoshka",
     val studyGoal: String = "cet4",
     val mottoRu: String = "Терпе́ние и труд всё перетру́т",
-    val isAnonymousOnBoard: Boolean = false,
+    val leaderboardPublic: Boolean? = null,
+    val isAnonymousOnBoard: Boolean = true,
     val currentActivity: String = "general",
     val cheersReceived: Int = 0,
     val createdAt: String? = null
+) {
+    /** Fail-closed: only true when server explicitly returns leaderboardPublic = true. */
+    val isLeaderboardPublic: Boolean
+        get() = leaderboardPublic == true
+}
+
+@Serializable
+data class LeaderboardPrivacyResponse(
+    val ok: Boolean = true,
+    val leaderboardPublic: Boolean = false,
+    val isAnonymousOnBoard: Boolean = true,
+    val updatedAt: String? = null
 )
 
 @Serializable
@@ -265,6 +279,17 @@ private data class ArenaCheerReq(
 )
 
 @Serializable
+private data class LeaderboardPrivacyPatchReq(
+    val leaderboardPublic: Boolean
+)
+
+@Serializable
+private data class ArenaDeleteResponse(
+    val ok: Boolean = true,
+    val deleted: Boolean = false
+)
+
+@Serializable
 private data class ArenaErrorEnvelope(
     val error: String? = null,
     val message: String? = null
@@ -340,7 +365,7 @@ object StudyArenaFallbackBuilder {
     ): ArenaLeaderboardResponse {
         fun metric(t: Int, w: Int, tot: Int): Int = when (scope) {
             ArenaLeaderboardScope.TODAY -> t
-            ArenaLeaderboardScope.WEEK, ArenaLeaderboardScope.LEAGUE -> w
+            ArenaLeaderboardScope.WEEK, ArenaLeaderboardScope.MONTH, ArenaLeaderboardScope.LEAGUE -> w
             ArenaLeaderboardScope.TOTAL -> tot
         }
 
@@ -479,6 +504,30 @@ class StudyArenaClient(
         method = "POST",
         path = "/v1/arena/logout",
         body = "{}",
+        token = token
+    ).map { Unit }
+
+    suspend fun getLeaderboardPrivacy(token: String): Result<LeaderboardPrivacyResponse> = requestJson(
+        method = "GET",
+        path = "/v1/privacy/leaderboard",
+        body = null,
+        token = token
+    )
+
+    suspend fun setLeaderboardPrivacy(
+        token: String,
+        leaderboardPublic: Boolean
+    ): Result<LeaderboardPrivacyResponse> = requestJson(
+        method = "PATCH",
+        path = "/v1/privacy/leaderboard",
+        body = json.encodeToString(LeaderboardPrivacyPatchReq(leaderboardPublic = leaderboardPublic)),
+        token = token
+    )
+
+    suspend fun deleteAccount(token: String): Result<Unit> = requestJson<ArenaDeleteResponse>(
+        method = "DELETE",
+        path = "/v1/arena/account",
+        body = null,
         token = token
     ).map { Unit }
 

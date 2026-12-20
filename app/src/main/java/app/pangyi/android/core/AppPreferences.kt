@@ -66,6 +66,7 @@ data class AppPreferences(
     val cloudLastSyncAt: String = "",
     val cloudAutoSyncEnabled: Boolean = true,
     val cloudLastRank: Int = 0,
+    val cloudLeaderboardPublic: Boolean = false,
     val focusTodaySeconds: Int = 0,
     val focusTotalSeconds: Int = 0,
     val focusTodayEpochDay: Long = 0L,
@@ -171,6 +172,7 @@ class AppPreferencesRepository(private val context: Context) {
         val CLOUD_LAST_SYNC_AT = stringPreferencesKey("cloud_last_sync_at")
         val CLOUD_AUTO_SYNC = booleanPreferencesKey("cloud_auto_sync")
         val CLOUD_LAST_RANK = intPreferencesKey("cloud_last_rank")
+        val CLOUD_LEADERBOARD_PUBLIC = booleanPreferencesKey("cloud_leaderboard_public")
         val FOCUS_TODAY_SECONDS = intPreferencesKey("focus_today_seconds")
         val FOCUS_TOTAL_SECONDS = intPreferencesKey("focus_total_seconds")
         val FOCUS_TODAY_EPOCH_DAY = longPreferencesKey("focus_today_epoch_day")
@@ -267,6 +269,7 @@ class AppPreferencesRepository(private val context: Context) {
             cloudLastSyncAt = prefs[Keys.CLOUD_LAST_SYNC_AT] ?: "",
             cloudAutoSyncEnabled = prefs[Keys.CLOUD_AUTO_SYNC] ?: true,
             cloudLastRank = prefs[Keys.CLOUD_LAST_RANK] ?: 0,
+            cloudLeaderboardPublic = prefs[Keys.CLOUD_LEADERBOARD_PUBLIC] ?: false,
             focusTodaySeconds = prefs[Keys.FOCUS_TODAY_SECONDS] ?: 0,
             focusTotalSeconds = prefs[Keys.FOCUS_TOTAL_SECONDS] ?: 0,
             focusTodayEpochDay = prefs[Keys.FOCUS_TODAY_EPOCH_DAY] ?: 0L,
@@ -291,7 +294,8 @@ class AppPreferencesRepository(private val context: Context) {
         avatarId: String? = null,
         studyGoal: String? = null,
         mottoRu: String? = null,
-        userId: String? = null
+        userId: String? = null,
+        leaderboardPublic: Boolean? = null
     ) {
         context.pangyiDataStore.edit {
             val prevUserId = it[Keys.CLOUD_LAST_SYNCED_USER_ID] ?: ""
@@ -299,8 +303,9 @@ class AppPreferencesRepository(private val context: Context) {
             if (cleanUid.isNotEmpty()) {
                 it[Keys.CLOUD_USER_ID] = cleanUid
                 if (prevUserId.isNotEmpty() && prevUserId != cleanUid) {
-                    // Account switch: reset sync revision & require re-confirmation before pushing
+                    // Account switch: reset sync revision & fail-closed leaderboard visibility
                     it[Keys.CLOUD_SYNC_REVISION] = 0
+                    it[Keys.CLOUD_LEADERBOARD_PUBLIC] = false
                 }
             }
             it[Keys.CLOUD_AUTH_TOKEN] = token
@@ -309,7 +314,14 @@ class AppPreferencesRepository(private val context: Context) {
             if (!avatarId.isNullOrBlank()) it[Keys.CLOUD_AVATAR_ID] = avatarId
             if (!studyGoal.isNullOrBlank()) it[Keys.CLOUD_STUDY_GOAL] = studyGoal
             if (!mottoRu.isNullOrBlank()) it[Keys.CLOUD_MOTTO_RU] = mottoRu
+            if (leaderboardPublic != null) {
+                it[Keys.CLOUD_LEADERBOARD_PUBLIC] = leaderboardPublic
+            }
         }
+    }
+
+    suspend fun updateCloudLeaderboardPublic(isPublic: Boolean) {
+        context.pangyiDataStore.edit { it[Keys.CLOUD_LEADERBOARD_PUBLIC] = isPublic }
     }
 
     suspend fun updateCloudSyncAuthorized(authorized: Boolean) {
@@ -372,7 +384,13 @@ class AppPreferencesRepository(private val context: Context) {
             it[Keys.CLOUD_AUTH_TOKEN] = ""
             it[Keys.CLOUD_USERNAME] = ""
             it[Keys.CLOUD_DISPLAY_NAME] = ""
+            it[Keys.CLOUD_USER_ID] = ""
+            it[Keys.CLOUD_LAST_SYNCED_USER_ID] = ""
+            it[Keys.CLOUD_SYNC_AUTHORIZED] = false
+            it[Keys.CLOUD_SYNC_REVISION] = 0
+            it[Keys.CLOUD_LAST_SYNC_AT] = ""
             it[Keys.CLOUD_LAST_RANK] = 0
+            it[Keys.CLOUD_LEADERBOARD_PUBLIC] = false
         }
     }
 

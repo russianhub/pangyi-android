@@ -1,10 +1,12 @@
 package app.pangyi.android
 
 import app.pangyi.android.core.AppPreferences
+import app.pangyi.android.core.ArenaUserProfile
+import app.pangyi.android.core.CloudLeaderboardSubmitResponse
+import app.pangyi.android.core.SyncProfileV2
 import app.pangyi.android.core.CloudAuthResponse
 import app.pangyi.android.core.CloudLeaderboardEntry
 import app.pangyi.android.core.CloudLeaderboardResponse
-import app.pangyi.android.core.CloudLeaderboardSubmitResponse
 import app.pangyi.android.core.CloudScoreCalculator
 import app.pangyi.android.core.CloudSyncPullResponse
 import app.pangyi.android.core.CloudSyncPushResponse
@@ -132,5 +134,31 @@ class CloudAccountModelsTest {
         )
         assertTrue(pull.found)
         assertEquals("ios", pull.platform)
+    }
+
+    @Test
+    fun leaderboardPrivacyDefaultsFailClosed() {
+        val json = Json { ignoreUnknownKeys = true }
+        val prefs = AppPreferences()
+        assertEquals(false, prefs.cloudLeaderboardPublic)
+        assertEquals(true, SyncProfileV2().isAnonymousOnBoard)
+
+        val defaultProfile = ArenaUserProfile(id = "u_1", username = "u1", displayName = "测试")
+        assertEquals(false, defaultProfile.isLeaderboardPublic)
+        assertEquals(true, defaultProfile.isAnonymousOnBoard)
+
+        // Legacy server payload without leaderboardPublic field must fail closed (false)
+        val legacy = json.decodeFromString<ArenaUserProfile>(
+            """{"id":"u_old","username":"old","displayName":"老用户","isAnonymousOnBoard":false}"""
+        )
+        assertEquals(false, legacy.isLeaderboardPublic)
+
+        // Hidden user submit response with null rank must decode cleanly
+        val hiddenSubmit = json.decodeFromString<CloudLeaderboardSubmitResponse>(
+            """{"ok":true,"leaderboardPublic":false,"rank":null,"score":150,"savedWords":5,"checkInDays":2,"streakDays":2,"updatedAt":"2026-12-20T00:00:00Z"}"""
+        )
+        assertEquals(true, hiddenSubmit.ok)
+        assertEquals(null, hiddenSubmit.rank)
+        assertEquals(false, hiddenSubmit.leaderboardPublic)
     }
 }
