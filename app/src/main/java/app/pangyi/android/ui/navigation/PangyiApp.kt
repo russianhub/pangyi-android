@@ -61,11 +61,11 @@ import app.pangyi.android.ui.wordbooks.WordBooksHomeScreen
 import app.pangyi.android.ui.wordbooks.WordStudyMode
 import kotlinx.coroutines.delay
 
-enum class TopTab(val route: String, val labelZh: String, val icon: ImageVector) {
-    HOME("tab_home", "首页", Icons.Rounded.Home),
-    LEARN("tab_learn", "学习", Icons.Rounded.AutoStories),
-    REVIEW("tab_review", "复习", Icons.Rounded.CalendarMonth),
-    SETTINGS("tab_settings", "我的", Icons.Rounded.Person)
+enum class TopTab(val route: String, val labelZh: String, val labelRu: String, val icon: ImageVector) {
+    HOME("tab_home", "首页", "Главная", Icons.Rounded.Home),
+    LEARN("tab_learn", "学习", "Учёба", Icons.Rounded.AutoStories),
+    REVIEW("tab_review", "复习", "Повтор", Icons.Rounded.CalendarMonth),
+    SETTINGS("tab_settings", "我的", "Профиль", Icons.Rounded.Person)
 }
 
 @Composable
@@ -151,8 +151,8 @@ fun PangyiAppRoot(
                                 unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                             ),
-                            icon = { Icon(tab.icon, contentDescription = tab.labelZh) },
-                            label = { Text(tab.labelZh) }
+                            icon = { Icon(tab.icon, contentDescription = if (prefs.usesRussianUi) tab.labelRu else tab.labelZh) },
+                            label = { Text(if (prefs.usesRussianUi) tab.labelRu else tab.labelZh) }
                         )
                     }
                 }

@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pangyi.android.core.AppFontScalePreference
+import app.pangyi.android.core.AppInterfaceLanguage
 import app.pangyi.android.core.AppPreferences
 import app.pangyi.android.core.AppPreferencesRepository
 import app.pangyi.android.core.AppThemePreference
@@ -94,6 +95,7 @@ fun SettingsScreen(
     var showImportBox by remember { mutableStateOf(false) }
     var importJsonText by remember { mutableStateOf("") }
 
+    val ru = prefs.usesRussianUi
     val isDark = when (prefs.theme) {
         AppThemePreference.SYSTEM -> isSystemInDarkTheme()
         AppThemePreference.LIGHT -> false
@@ -108,7 +110,7 @@ fun SettingsScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("我的", fontWeight = FontWeight.Bold) },
+                title = { Text(if (ru) "Профиль" else "我的", fontWeight = FontWeight.Bold) },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface
                 )
@@ -162,7 +164,7 @@ fun SettingsScreen(
                             text = if (prefs.isCloudLoggedIn) {
                                 prefs.cloudDisplayName.ifBlank { prefs.cloudUsername }
                             } else {
-                                "登录旁译账号 · 西伯利亚风云榜"
+                                if (ru) "Войти в аккаунт · Арена" else "登录旁译账号 · 西伯利亚风云榜"
                             },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
@@ -181,6 +183,34 @@ fun SettingsScreen(
                 }
             }
 
+                        // MARK: - Interface Language (1:1 iOS PangyiApp.swift:280)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, cardBorder)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = if (ru) "Язык интерфейса" else "界面语言",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppInterfaceLanguage.entries.forEach { lang ->
+                            FilterChip(
+                                selected = prefs.interfaceLanguage == lang,
+                                onClick = {
+                                    haptic.pangyiTap(prefs.hapticsEnabled)
+                                    scope.launch { prefsRepo.updateInterfaceLanguage(lang) }
+                                },
+                                label = { Text(lang.label) }
+                            )
+                        }
+                    }
+                }
+            }
+
             // MARK: - Offline Lexicon Status Card
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -189,7 +219,7 @@ fun SettingsScreen(
                 border = BorderStroke(1.dp, cardBorder)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("离线词库状态", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(if (ru) "Оффлайн-словари" else "离线词库状态", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text("俄汉 SQLite 词库：${if (lexiconStatus.ruZhReady) "${lexiconStatus.ruZhEntryCount} 词（已预置）" else "使用核心兜底词库"}")
                     Text("汉俄 SQLite 词库：${if (lexiconStatus.zhRuReady) "${lexiconStatus.zhRuEntryCount} 词（已预置）" else "使用核心兜底词库"}")
                     Text(
@@ -208,7 +238,7 @@ fun SettingsScreen(
                 border = BorderStroke(1.dp, cardBorder)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("外观与字号", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(if (ru) "Оформление и шрифт" else "外观与字号", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AppThemePreference.entries.forEach { mode ->
                             FilterChip(
@@ -217,7 +247,7 @@ fun SettingsScreen(
                                     haptic.pangyiTap(prefs.hapticsEnabled)
                                     scope.launch { prefsRepo.updateTheme(mode) }
                                 },
-                                label = { Text(mode.titleZh) }
+                                label = { Text(if (ru) mode.titleRu else mode.titleZh) }
                             )
                         }
                     }
@@ -230,7 +260,7 @@ fun SettingsScreen(
                                     haptic.pangyiTap(prefs.hapticsEnabled)
                                     scope.launch { prefsRepo.updateFontScale(scale) }
                                 },
-                                label = { Text(scale.titleZh) }
+                                label = { Text(if (ru) scale.titleRu else scale.titleZh) }
                             )
                         }
                     }
@@ -245,10 +275,10 @@ fun SettingsScreen(
                 border = BorderStroke(1.dp, cardBorder)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("俄语学习偏好", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(if (ru) "Настройки обучения" else "俄语学习偏好", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 
                     SettingSwitchRow(
-                        title = "全局红色重音高亮",
+                        title = if (ru) "Подсветка ударений красным" else "全局红色重音高亮",
                         checked = prefs.showStressHighlights,
                         onCheckedChange = {
                             haptic.pangyiTap(prefs.hapticsEnabled)
@@ -262,7 +292,7 @@ fun SettingsScreen(
                     )
 
                     SettingSwitchRow(
-                        title = "翻卡自动朗读",
+                        title = if (ru) "Автоозвучка карточек" else "翻卡自动朗读",
                         checked = prefs.autoSpeakOnFlip,
                         onCheckedChange = {
                             haptic.pangyiTap(prefs.hapticsEnabled)
@@ -270,7 +300,7 @@ fun SettingsScreen(
                         }
                     )
                     SettingSwitchRow(
-                        title = "交互触感反馈",
+                        title = if (ru) "Тактильный отклик" else "交互触感反馈",
                         checked = prefs.hapticsEnabled,
                         onCheckedChange = {
                             haptic.pangyiTap(it)
@@ -336,7 +366,7 @@ fun SettingsScreen(
                 border = BorderStroke(1.dp, cardBorder)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("学习数据备份与恢复", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(if (ru) "Резервное копирование" else "学习数据备份与恢复", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
                         "生词本 ${prefs.savedVocab.size} 词 · 打卡 ${prefs.studyHeatmap.size} 天 · 错题本 ${prefs.examWrongIds.size} 题 · 搜索历史 ${prefs.recentSearches.size} 条",
                         style = MaterialTheme.typography.bodySmall,

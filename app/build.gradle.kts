@@ -13,8 +13,8 @@ android {
         applicationId = "app.pangyi.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 22
-        versionName = "3.4.0-ios-inline-search"
+        versionCode = 23
+        versionName = "3.5.0-ios-walkman-bilingual"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

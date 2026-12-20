@@ -1,7 +1,10 @@
 package app.pangyi.android
 
 import app.pangyi.android.core.ArenaLeaderboardScope
+import app.pangyi.android.core.AppInterfaceLanguage
+import app.pangyi.android.core.AppPreferences
 import app.pangyi.android.core.DailyStudySpotlight
+import app.pangyi.android.core.PangyiBackupCodec
 import app.pangyi.android.core.Lexeme
 import app.pangyi.android.core.PangyiAvatar
 import app.pangyi.android.core.PangyiStudyGoal
@@ -98,5 +101,14 @@ class IosParityEngineTest {
         assertTrue(board.entries.size >= 8)
         assertTrue(board.myEntry != null)
         assertEquals("1小时30分", StudyArenaFallbackBuilder.formatDuration(5400))
+    }
+
+    @Test
+    fun interfaceLanguageBackupRoundTrip() {
+        val prefs = AppPreferences(interfaceLanguage = AppInterfaceLanguage.RUSSIAN)
+        assertTrue(prefs.usesRussianUi)
+        val encoded = PangyiBackupCodec.encode(prefs)
+        val decoded = PangyiBackupCodec.decode(encoded).getOrThrow()
+        assertEquals(AppInterfaceLanguage.RUSSIAN.name, decoded.interfaceLanguage)
     }
 }

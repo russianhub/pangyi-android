@@ -80,6 +80,7 @@ fun LearningHubScreen(
     var query by remember { mutableStateOf("") }
     var selectedGroup by remember { mutableStateOf("全部") }
     val groups = listOf("全部", "核心词法", "听说读写", "考级与工具")
+    val ru = prefs.usesRussianUi
     val isDark = when (prefs.theme) {
         AppThemePreference.SYSTEM -> isSystemInDarkTheme()
         AppThemePreference.LIGHT -> false
@@ -218,7 +219,7 @@ fun LearningHubScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("学习", fontWeight = FontWeight.Bold) },
+                title = { Text(if (ru) "Учёба" else "学习", fontWeight = FontWeight.Bold) },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface
                 )

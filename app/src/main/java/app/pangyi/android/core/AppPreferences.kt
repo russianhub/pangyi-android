@@ -17,6 +17,11 @@ import java.time.LocalDate
 
 private val Context.pangyiDataStore by preferencesDataStore(name = "pangyi_prefs")
 
+enum class AppInterfaceLanguage(val label: String, val usesRussian: Boolean) {
+    CHINESE("简体中文", false),
+    RUSSIAN("Русский", true)
+}
+
 enum class AppThemePreference(val titleZh: String, val titleRu: String) {
     SYSTEM("跟随系统", "Системная"),
     LIGHT("浅色日间", "Светлая"),
@@ -36,6 +41,7 @@ enum class EbbinghausIntensity(val titleZh: String, val intervalsDays: List<Int>
 }
 
 data class AppPreferences(
+    val interfaceLanguage: AppInterfaceLanguage = AppInterfaceLanguage.CHINESE,
     val theme: AppThemePreference = AppThemePreference.SYSTEM,
     val dynamicColor: Boolean = false,
     val showStressHighlights: Boolean = true,
@@ -63,6 +69,9 @@ data class AppPreferences(
     val focusTotalSeconds: Int = 0,
     val focusTodayEpochDay: Long = 0L
 ) {
+    val usesRussianUi: Boolean
+        get() = interfaceLanguage.usesRussian
+
     val isCloudLoggedIn: Boolean
         get() = cloudAuthToken.isNotBlank() && cloudUsername.isNotBlank()
 
@@ -73,6 +82,7 @@ data class AppPreferences(
 @Serializable
 data class PangyiBackupPayload(
     val schemaVersion: Int = 1,
+    val interfaceLanguage: String = AppInterfaceLanguage.CHINESE.name,
     val theme: String = AppThemePreference.SYSTEM.name,
     val dynamicColor: Boolean = false,
     val showStressHighlights: Boolean = true,
@@ -98,6 +108,7 @@ object PangyiBackupCodec {
     fun encode(prefs: AppPreferences): String {
         val payload = PangyiBackupPayload(
             schemaVersion = 1,
+            interfaceLanguage = prefs.interfaceLanguage.name,
             theme = prefs.theme.name,
             dynamicColor = prefs.dynamicColor,
             showStressHighlights = prefs.showStressHighlights,
@@ -124,6 +135,7 @@ class AppPreferencesRepository(private val context: Context) {
     private val json = Json { ignoreUnknownKeys = true }
 
     private object Keys {
+        val INTERFACE_LANGUAGE = stringPreferencesKey("interface_language")
         val THEME = stringPreferencesKey("theme")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val SHOW_STRESS = booleanPreferencesKey("show_stress")
@@ -170,6 +182,9 @@ class AppPreferencesRepository(private val context: Context) {
         }.getOrNull() ?: emptyList()
 
         AppPreferences(
+            interfaceLanguage = prefs[Keys.INTERFACE_LANGUAGE]?.let {
+                runCatching { AppInterfaceLanguage.valueOf(it) }.getOrNull()
+            } ?: AppInterfaceLanguage.CHINESE,
             theme = prefs[Keys.THEME]?.let { runCatching { AppThemePreference.valueOf(it) }.getOrNull() }
                 ?: AppThemePreference.SYSTEM,
             dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
@@ -286,6 +301,10 @@ class AppPreferencesRepository(private val context: Context) {
         context.pangyiDataStore.edit { it[Keys.CLOUD_LAST_SYNC_AT] = isoTime }
     }
 
+    suspend fun updateInterfaceLanguage(language: AppInterfaceLanguage) {
+        context.pangyiDataStore.edit { it[Keys.INTERFACE_LANGUAGE] = language.name }
+    }
+
     suspend fun updateTheme(theme: AppThemePreference) {
         context.pangyiDataStore.edit { it[Keys.THEME] = theme.name }
     }
@@ -340,6 +359,7 @@ class AppPreferencesRepository(private val context: Context) {
         val parsed = PangyiBackupCodec.decode(rawJson)
         val payload = parsed.getOrElse { return Result.failure(it) }
         context.pangyiDataStore.edit { prefs ->
+            prefs[Keys.INTERFACE_LANGUAGE] = runCatching { AppInterfaceLanguage.valueOf(payload.interfaceLanguage) }.getOrDefault(AppInterfaceLanguage.CHINESE).name
             prefs[Keys.THEME] = runCatching { AppThemePreference.valueOf(payload.theme) }.getOrDefault(AppThemePreference.SYSTEM).name
             prefs[Keys.DYNAMIC_COLOR] = payload.dynamicColor
             prefs[Keys.SHOW_STRESS] = payload.showStressHighlights

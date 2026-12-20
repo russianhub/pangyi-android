@@ -139,6 +139,7 @@ fun StudyHomeScreen(
         inlineResults = lexiconStore.search(q, maxResults = 12)
     }
 
+    val ru = prefs.usesRussianUi
     val isDark = when (prefs.theme) {
         AppThemePreference.SYSTEM -> isSystemInDarkTheme()
         AppThemePreference.LIGHT -> false
@@ -186,7 +187,7 @@ fun StudyHomeScreen(
                 ) {
                     Column {
                         Text(
-                            text = "旁译俄语",
+                            text = if (ru) "Pangyi Русский" else "旁译俄语",
                             color = Color.White,
                             fontSize = 24.sp,
                             fontWeight = FontWeight.Bold
@@ -242,7 +243,7 @@ fun StudyHomeScreen(
                         Box(modifier = Modifier.weight(1f)) {
                             if (query.isEmpty()) {
                                 Text(
-                                    text = "查单词，输入俄语、变格或中文",
+                                    text = if (ru) "Поиск слов (RU / ZH)..." else "查单词，输入俄语、变格或中文",
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontSize = 15.sp
                                 )
