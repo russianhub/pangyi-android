@@ -605,6 +605,71 @@ fun AccountAndRankingScreen(
                     }
                 }
 
+                if (currentBoard.nextTargetName != null && currentBoard.nextTargetGapSeconds > 0) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                    ) {
+                        Text(
+                            text = "🔥 再专注 ${StudyArenaFallbackBuilder.formatDuration(currentBoard.nextTargetGapSeconds)} 即可超越 ${currentBoard.nextTargetName}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+
+                if (currentBoard.entries.size >= 3) {
+                    val top3 = currentBoard.entries.take(3)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        listOf(top3[1], top3[0], top3[2]).forEachIndexed { colIdx, item ->
+                            val isCrown = colIdx == 1
+                            val medal = when (item.rank) {
+                                1 -> "🥇"
+                                2 -> "🥈"
+                                else -> "🥉"
+                            }
+                            Surface(
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    if (isCrown) 1.5.dp else 1.dp,
+                                    if (isCrown) Color(0xFFF59E0B) else cardBorder
+                                )
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = if (isCrown) 14.dp else 10.dp, horizontal = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(medal, fontSize = if (isCrown) 22.sp else 18.sp)
+                                    Text(PangyiAvatar.resolved(item.avatarId).emoji, fontSize = if (isCrown) 28.sp else 24.sp)
+                                    Text(
+                                        text = item.displayName,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = StudyArenaFallbackBuilder.formatDuration(item.focusSeconds),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 currentBoard.entries.forEach { entry ->
                     ArenaLearnerRowCard(
                         entry = entry,

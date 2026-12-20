@@ -1,6 +1,8 @@
 package app.pangyi.android.ui.dictionary
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,18 +23,19 @@ import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,12 +45,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.pangyi.android.core.AppPreferences
 import app.pangyi.android.core.AppPreferencesRepository
+import app.pangyi.android.core.AppThemePreference
 import app.pangyi.android.core.ExportUtils
 import app.pangyi.android.core.Lexeme
 import app.pangyi.android.core.LexiconStatus
@@ -57,9 +63,32 @@ import app.pangyi.android.ui.components.RussianSpeakControls
 import app.pangyi.android.ui.components.StressedRussianText
 import app.pangyi.android.ui.components.pangyiConfirm
 import app.pangyi.android.ui.components.pangyiTap
+import app.pangyi.android.ui.theme.PangyiCardBorderDark
+import app.pangyi.android.ui.theme.PangyiCardBorderLight
+import app.pangyi.android.ui.theme.PangyiPosAdj
+import app.pangyi.android.ui.theme.PangyiPosAdv
+import app.pangyi.android.ui.theme.PangyiPosInterj
+import app.pangyi.android.ui.theme.PangyiPosNoun
+import app.pangyi.android.ui.theme.PangyiPosOther
+import app.pangyi.android.ui.theme.PangyiPosVerb
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+
+private fun extractPosTagAndTint(gloss: String): Pair<String, Color>? {
+    val g = gloss.trim()
+    return when {
+        g.startsWith("名词") -> "名词" to PangyiPosNoun
+        g.startsWith("动词") -> "动词" to PangyiPosVerb
+        g.startsWith("形容词") -> "形容词" to PangyiPosAdj
+        g.startsWith("副词") -> "副词" to PangyiPosAdv
+        g.startsWith("感叹词") -> "感叹词" to PangyiPosInterj
+        g.startsWith("代词") -> "代词" to PangyiPosOther
+        g.startsWith("前置词") || g.startsWith("介词") -> "前置词" to PangyiPosOther
+        g.startsWith("连词") -> "连词" to PangyiPosOther
+        else -> null
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,6 +109,13 @@ fun DictionaryScreen(
     val scope = rememberCoroutineScope()
     val savedIds = remember(prefs.savedVocab) { prefs.savedVocab.map { it.lemma }.toSet() }
 
+    val isDark = when (prefs.theme) {
+        AppThemePreference.SYSTEM -> isSystemInDarkTheme()
+        AppThemePreference.LIGHT -> false
+        AppThemePreference.DARK -> true
+    }
+    val cardBorder = if (isDark) PangyiCardBorderDark else PangyiCardBorderLight
+
     LaunchedEffect(query) {
         val q = query.trim()
         if (q.isEmpty()) {
@@ -96,8 +132,12 @@ fun DictionaryScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                ),
                 title = {
                     Column {
                         Text("离线专业词典", fontWeight = FontWeight.Bold)
@@ -126,12 +166,17 @@ fun DictionaryScreen(
                 .padding(padding)
                 .padding(horizontal = 16.dp)
         ) {
+            Spacer(Modifier.height(10.dp))
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                placeholder = { Text("查俄语原形/变格变位，或查中文释义…") },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                ),
+                placeholder = { Text("查单词，输入俄语、变格或中文") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
@@ -156,9 +201,10 @@ fun DictionaryScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "最近查询（已持久化）",
+                            text = "最近查询",
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
                         )
                         TextButton(onClick = {
                             haptic.pangyiTap(prefs.hapticsEnabled)
@@ -169,7 +215,9 @@ fun DictionaryScreen(
                         }
                     }
                     Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         prefs.recentSearches.forEach { item ->
@@ -186,13 +234,16 @@ fun DictionaryScreen(
                 }
 
                 Text(
-                    text = "热搜示例（点击即查）",
+                    text = "热搜示例",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold
                 )
                 Spacer(Modifier.height(8.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     listOf("привет", "замок", "университет", "шиншилла", "你好", "自由").forEach { sample ->
@@ -206,16 +257,28 @@ fun DictionaryScreen(
                     }
                 }
             } else if (searching) {
-                Text("检索中…", style = MaterialTheme.typography.bodyMedium)
+                Text("检索中…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else if (results.isEmpty()) {
-                Text("未找到与「$query」匹配的词条", style = MaterialTheme.typography.bodyMedium)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, cardBorder)
+                ) {
+                    Text(
+                        text = "未找到与「$query」匹配的词条",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
             } else {
                 Text(
                     text = "共命中 ${results.size} 条离线结果",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxSize()
@@ -223,24 +286,44 @@ fun DictionaryScreen(
                     items(results, key = { it.id }) { item ->
                         val isSaved = item.lemma in savedIds
                         val stressed = item.stress.ifBlank { item.lemma }
-                        Card(
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                            )
+                        val posBadge = remember(item.gloss) { extractPosTagAndTint(item.gloss) }
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, cardBorder)
                         ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
+                            Column(modifier = Modifier.padding(15.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    StressedRussianText(
-                                        text = stressed,
-                                        prefs = prefs,
-                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                        modifier = Modifier.weight(1f)
-                                    )
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        StressedRussianText(
+                                            text = stressed,
+                                            prefs = prefs,
+                                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                                        )
+                                        if (posBadge != null) {
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = posBadge.second.copy(alpha = 0.12f)
+                                            ) {
+                                                Text(
+                                                    text = posBadge.first,
+                                                    color = posBadge.second,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                    }
                                     IconButton(onClick = {
                                         haptic.pangyiTap(prefs.hapticsEnabled)
                                         ExportUtils.copyText(context, item.lemma, "$stressed — ${item.gloss}")
@@ -263,7 +346,11 @@ fun DictionaryScreen(
                                     }
                                 }
 
-                                Text(item.gloss, style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    text = item.gloss,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     text = item.source,
@@ -273,23 +360,34 @@ fun DictionaryScreen(
 
                                 if (item.examples.isNotEmpty()) {
                                     Spacer(Modifier.height(8.dp))
-                                    item.examples.take(2).forEach { ex ->
-                                        StressedRussianText(
-                                            text = "• ${ex.ru}",
-                                            prefs = prefs,
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
-                                        if (ex.zh.isNotBlank()) {
-                                            Text(
-                                                text = "  ${ex.zh}",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.background
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            item.examples.take(2).forEach { ex ->
+                                                StressedRussianText(
+                                                    text = "• ${ex.ru}",
+                                                    prefs = prefs,
+                                                    style = MaterialTheme.typography.bodyMedium
+                                                )
+                                                if (ex.zh.isNotBlank()) {
+                                                    Text(
+                                                        text = "  ${ex.zh}",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
 
-                                Spacer(Modifier.height(8.dp))
+                                Spacer(Modifier.height(10.dp))
                                 RussianSpeakControls(
                                     onSpeakNormal = {
                                         haptic.pangyiTap(prefs.hapticsEnabled)

@@ -9,14 +9,13 @@ import android.content.Intent
 import android.widget.RemoteViews
 import app.pangyi.android.MainActivity
 import app.pangyi.android.R
-import app.pangyi.android.core.EbbinghausEngine
-import app.pangyi.android.core.OfflineDataRepository
+import app.pangyi.android.core.DailyStudySpotlight
 import java.time.LocalDate
 
 /**
- * Android-exclusive Interactive Home Screen App Widget:
- * displays today's Russian spotlight word (with stress) + Chinese gloss,
- * AND supports tapping "换一词 ›" right on the home screen to flip through 4,500+ words!
+ * Interactive Home Screen App Widget aligned with iOS `DailyStudySpotlight`:
+ * displays the exact same curated Russian word of the day (with clean stress & meaning) as iOS,
+ * and supports tapping "换一词 ›" right on the home screen.
  */
 class PangyiDailyWidgetProvider : AppWidgetProvider() {
 
@@ -44,16 +43,12 @@ class PangyiDailyWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        val repo = OfflineDataRepository(context)
         val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-        val offset = prefs.getInt(KEY_OFFSET, 0).toLong()
-        val spotlight = EbbinghausEngine.dailySpotlight(
-            repo.coreLexicon.entries,
-            todayEpochDay = LocalDate.now().toEpochDay() + offset
-        )
+        val offset = prefs.getInt(KEY_OFFSET, 0)
+        val spotlight = DailyStudySpotlight.wordOfDay(LocalDate.now(), offset = offset)
 
-        val wordText = spotlight?.stress?.ifBlank { spotlight.lemma } ?: "здра́вствуйте"
-        val glossText = spotlight?.gloss ?: "您好（旁译俄语每日一词）"
+        val wordText = spotlight.russianStressed
+        val glossText = "${spotlight.level} · ${spotlight.posTag} · ${spotlight.meaningZh}"
 
         val launchIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
