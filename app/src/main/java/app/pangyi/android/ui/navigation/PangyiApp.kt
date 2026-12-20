@@ -356,6 +356,8 @@ fun PangyiAppRoot(
                 ReadingScreen(
                     dataset = offlineRepo.reading,
                     prefs = prefs,
+                    prefsRepo = prefsRepo,
+                    lexiconStore = lexiconStore,
                     tts = tts,
                     onBack = { navController.popBackStack() }
                 )

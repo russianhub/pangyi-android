@@ -2,6 +2,7 @@ package app.pangyi.android
 
 import app.pangyi.android.core.ArenaLeaderboardScope
 import app.pangyi.android.core.AppInterfaceLanguage
+import app.pangyi.android.ui.components.extractCyrillicWordAt
 import app.pangyi.android.core.AppPreferences
 import app.pangyi.android.core.DailyStudySpotlight
 import app.pangyi.android.core.PangyiBackupCodec
@@ -110,5 +111,13 @@ class IosParityEngineTest {
         val encoded = PangyiBackupCodec.encode(prefs)
         val decoded = PangyiBackupCodec.decode(encoded).getOrThrow()
         assertEquals(AppInterfaceLanguage.RUSSIAN.name, decoded.interfaceLanguage)
+    }
+
+    @Test
+    fun extractCyrillicWordAtStripsStress() {
+        val sentence = "Приве́т, университет!"
+        assertEquals("Привет", extractCyrillicWordAt(sentence, 2))
+        assertEquals("университет", extractCyrillicWordAt(sentence, 12))
+        assertEquals(null, extractCyrillicWordAt("Hello world", 2))
     }
 }
