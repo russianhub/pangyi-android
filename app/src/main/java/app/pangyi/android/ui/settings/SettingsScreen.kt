@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -42,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +69,7 @@ import app.pangyi.android.core.ExportUtils
 import app.pangyi.android.core.LexiconStatus
 import app.pangyi.android.core.PangyiAvatar
 import app.pangyi.android.core.PangyiBackupCodec
+import app.pangyi.android.core.RussianTtsAvailability
 import app.pangyi.android.core.RussianTtsManager
 import app.pangyi.android.core.StudyArenaFallbackBuilder
 import app.pangyi.android.core.TransSiberianStation
@@ -95,6 +98,7 @@ fun SettingsScreen(
     var showImportBox by remember { mutableStateOf(false) }
     var importJsonText by remember { mutableStateOf("") }
 
+    val ttsAvailability by tts.availability.collectAsState()
     val ru = prefs.usesRussianUi
     val isDark = when (prefs.theme) {
         AppThemePreference.SYSTEM -> isSystemInDarkTheme()
@@ -317,6 +321,60 @@ fun SettingsScreen(
                         },
                         valueRange = 0.65f..1.15f
                     )
+
+                    val ttsStatusLabel = when (ttsAvailability) {
+                        RussianTtsAvailability.READY ->
+                            if (ru) "Русский голос TTS: готов (оффлайн доступен)" else "系统俄语语音包：已就绪（离线可用）"
+                        RussianTtsAvailability.MISSING_DATA ->
+                            if (ru) "Русский голос TTS: не загружен — нажмите для установки" else "系统俄语语音包：未下载，建议一键安装离线俄语语音"
+                        RussianTtsAvailability.NOT_SUPPORTED ->
+                            if (ru) "Текущий движок TTS не поддерживает русский — откройте настройки" else "当前系统 TTS 引擎不支持俄语，请切换引擎或下载语音包"
+                        RussianTtsAvailability.CHECKING ->
+                            if (ru) "Проверка русского голоса TTS…" else "正在检测系统俄语离线语音包…"
+                    }
+                    Text(
+                        text = ttsStatusLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (ttsAvailability == RussianTtsAvailability.READY) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        }
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(
+                            onClick = {
+                                haptic.pangyiTap(prefs.hapticsEnabled)
+                                tts.refreshAvailability()
+                                tts.speak("Здравствуйте, добро пожаловать в Панъи", prefs.speechRate.toFloat(), false)
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.VolumeUp, contentDescription = null)
+                            Text(if (ru) " Тест речи" else " 试听俄语")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                haptic.pangyiTap(prefs.hapticsEnabled)
+                                val launched = runCatching {
+                                    context.startActivity(tts.buildInstallVoiceIntent())
+                                }.isSuccess || runCatching {
+                                    context.startActivity(tts.buildSystemTtsSettingsIntent())
+                                }.isSuccess
+                                if (!launched) {
+                                    Toast.makeText(
+                                        context,
+                                        if (ru) "Откройте Настройки → Синтез речи на устройстве" else "请在系统设置中搜索「文字转语音 / TTS」下载俄语语音包",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Download, contentDescription = null)
+                            Text(if (ru) " Голос ru-RU" else " 语音包设置")
+                        }
+                    }
 
                     Text("艾宾浩斯复习强度", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
