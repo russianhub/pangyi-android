@@ -306,6 +306,11 @@ class CloudAccountClient(
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 setRequestProperty("Accept", "application/json")
+                PangyiRequestSigner.signHeaders(
+                    method = "POST",
+                    pathOrUrl = path,
+                    rawBody = body
+                ).forEach { (k, v) -> setRequestProperty(k, v) }
                 if (!bearerToken.isNullOrBlank()) {
                     setRequestProperty("Authorization", "Bearer $bearerToken")
                 }
