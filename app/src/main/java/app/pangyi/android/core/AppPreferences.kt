@@ -52,7 +52,8 @@ data class AppPreferences(
     val cloudDisplayName: String = "",
     val cloudApiBaseUrl: String = DEFAULT_CLOUD_API_BASE_URL,
     val cloudLastSyncAt: String = "",
-    val cloudAutoSyncEnabled: Boolean = true
+    val cloudAutoSyncEnabled: Boolean = true,
+    val cloudLastRank: Int = 0
 ) {
     val isCloudLoggedIn: Boolean
         get() = cloudAuthToken.isNotBlank() && cloudUsername.isNotBlank()
@@ -131,6 +132,7 @@ class AppPreferencesRepository(private val context: Context) {
         val CLOUD_API_BASE_URL = stringPreferencesKey("cloud_api_base_url")
         val CLOUD_LAST_SYNC_AT = stringPreferencesKey("cloud_last_sync_at")
         val CLOUD_AUTO_SYNC = booleanPreferencesKey("cloud_auto_sync")
+        val CLOUD_LAST_RANK = intPreferencesKey("cloud_last_rank")
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.pangyiDataStore.data.map { prefs ->
@@ -174,7 +176,8 @@ class AppPreferencesRepository(private val context: Context) {
             cloudApiBaseUrl = (prefs[Keys.CLOUD_API_BASE_URL] ?: DEFAULT_CLOUD_API_BASE_URL)
                 .ifBlank { DEFAULT_CLOUD_API_BASE_URL },
             cloudLastSyncAt = prefs[Keys.CLOUD_LAST_SYNC_AT] ?: "",
-            cloudAutoSyncEnabled = prefs[Keys.CLOUD_AUTO_SYNC] ?: true
+            cloudAutoSyncEnabled = prefs[Keys.CLOUD_AUTO_SYNC] ?: true,
+            cloudLastRank = prefs[Keys.CLOUD_LAST_RANK] ?: 0
         )
     }
 
@@ -196,11 +199,18 @@ class AppPreferencesRepository(private val context: Context) {
         context.pangyiDataStore.edit { it[Keys.CLOUD_AUTO_SYNC] = enabled }
     }
 
+    suspend fun updateCloudLastRank(rank: Int) {
+        if (rank > 0) {
+            context.pangyiDataStore.edit { it[Keys.CLOUD_LAST_RANK] = rank }
+        }
+    }
+
     suspend fun clearCloudSession() {
         context.pangyiDataStore.edit {
             it[Keys.CLOUD_AUTH_TOKEN] = ""
             it[Keys.CLOUD_USERNAME] = ""
             it[Keys.CLOUD_DISPLAY_NAME] = ""
+            it[Keys.CLOUD_LAST_RANK] = 0
         }
     }
 

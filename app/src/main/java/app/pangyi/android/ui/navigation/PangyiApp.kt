@@ -102,8 +102,9 @@ fun PangyiAppRoot(
                 summary = currentScoreSummary,
                 displayName = prefs.cloudDisplayName.ifBlank { prefs.cloudUsername }
             )
-            if (res.isSuccess) {
+            res.onSuccess { sub ->
                 lastAutoSyncedScore = currentScoreSummary.score
+                prefsRepo.updateCloudLastRank(sub.rank)
             }
         }
     }

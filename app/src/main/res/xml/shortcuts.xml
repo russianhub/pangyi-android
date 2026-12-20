@@ -43,16 +43,16 @@
     </shortcut>
 
     <shortcut
-        android:shortcutId="alphabet_learn"
+        android:shortcutId="cloud_ranking"
         android:enabled="true"
         android:icon="@mipmap/ic_launcher"
-        android:shortcutShortLabel="@string/shortcut_alphabet"
-        android:shortcutLongLabel="@string/shortcut_alphabet">
+        android:shortcutShortLabel="@string/shortcut_ranking"
+        android:shortcutLongLabel="@string/shortcut_ranking">
         <intent
             android:action="android.intent.action.VIEW"
             android:targetPackage="app.pangyi.android"
             android:targetClass="app.pangyi.android.MainActivity">
-            <extra android:name="pangyi_route" android:value="alphabet" />
+            <extra android:name="pangyi_route" android:value="account_ranking" />
         </intent>
     </shortcut>
 </shortcuts>

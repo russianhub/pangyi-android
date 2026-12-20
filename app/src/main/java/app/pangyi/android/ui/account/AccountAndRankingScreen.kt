@@ -144,6 +144,8 @@ fun AccountAndRankingScreen(
             res.onSuccess { data ->
                 leaderboard = data.entries
                 myRankEntry = data.myRank
+                val rankNow = data.myRank?.rank ?: data.entries.firstOrNull { it.isCurrentUser }?.rank
+                if (rankNow != null && rankNow > 0) prefsRepo.updateCloudLastRank(rankNow)
             }.onFailure { err ->
                 boardError = err.message ?: "无法连接到云端排行榜"
             }
@@ -517,6 +519,7 @@ fun AccountAndRankingScreen(
                                     val rankRes = client.submitLeaderboard(prefs.cloudAuthToken, updatedSummary, display)
                                     rankRes.onSuccess { sub ->
                                         haptic.pangyiConfirm(prefs.hapticsEnabled)
+                                        prefsRepo.updateCloudLastRank(sub.rank)
                                         statusBanner = "双向智能同步完成！合并新增 $addedVocab 生词 / $addedDays 天打卡，已回传云端 · 全服第 ${sub.rank} 名（${sub.score} 分）"
                                         isErrorBanner = false
                                         refreshLeaderboard()

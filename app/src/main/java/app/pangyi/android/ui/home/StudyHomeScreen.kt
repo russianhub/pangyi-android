@@ -200,7 +200,11 @@ fun StudyHomeScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "当前战力 ${scoreSummary.score} 分 · 支持 🍎 iOS / 🤖 Android 跨端同步",
+                                text = if (prefs.isCloudLoggedIn && prefs.cloudLastRank > 0) {
+                                "全服第 #${prefs.cloudLastRank} 名 · 战力 ${scoreSummary.score} 分 · 🍎 iOS / 🤖 Android 互通"
+                            } else {
+                                "当前战力 ${scoreSummary.score} 分 · 支持 🍎 iOS / 🤖 Android 跨端同步"
+                            },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
