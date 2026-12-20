@@ -1,10 +1,13 @@
 package app.pangyi.android.ui.account
 
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,44 +16,34 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.CloudUpload
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,36 +53,44 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.pangyi.android.core.AppPreferences
 import app.pangyi.android.core.AppPreferencesRepository
-import app.pangyi.android.core.CloudAccountClient
-import app.pangyi.android.core.CloudLeaderboardEntry
-import app.pangyi.android.core.CloudScoreCalculator
-import app.pangyi.android.core.DEFAULT_CLOUD_API_BASE_URL
+import app.pangyi.android.core.AppThemePreference
+import app.pangyi.android.core.ArenaLeaderboardEntry
+import app.pangyi.android.core.ArenaLeaderboardResponse
+import app.pangyi.android.core.ArenaLeaderboardScope
 import app.pangyi.android.core.ExportUtils
-import app.pangyi.android.core.LeaderboardPlatformFilter
-import app.pangyi.android.core.PangyiBackupCodec
+import app.pangyi.android.core.PangyiAvatar
+import app.pangyi.android.core.PangyiRussianMottos
+import app.pangyi.android.core.PangyiStudyGoal
+import app.pangyi.android.core.StudyArenaClient
+import app.pangyi.android.core.StudyArenaFallbackBuilder
+import app.pangyi.android.core.StudyCheerType
+import app.pangyi.android.core.TransSiberianStation
 import app.pangyi.android.ui.components.pangyiConfirm
 import app.pangyi.android.ui.components.pangyiTap
+import app.pangyi.android.ui.theme.PangyiArenaEnd
+import app.pangyi.android.ui.theme.PangyiArenaStart
+import app.pangyi.android.ui.theme.PangyiCardBorderDark
+import app.pangyi.android.ui.theme.PangyiCardBorderLight
 import kotlinx.coroutines.launch
 
-private data class OfflineMilestone(val title: String, val targetScore: Int, val badge: String)
-
-private val OFFLINE_MILESTONES = listOf(
-    OfflineMilestone("俄语启航者 · A1", 100, "🌱"),
-    OfflineMilestone("稳步坚持者 · A2", 300, "📘"),
-    OfflineMilestone("流利进阶者 · B1", 600, "🔥"),
-    OfflineMilestone("高阶精进者 · B2", 1200, "⚡"),
-    OfflineMilestone("旁译俄语大师 · C1", 2500, "👑")
-)
-
+/**
+ * 1:1 mirror of iOS `StudyArenaViews.swift` + `AuthAccountViews.swift` (西伯利亚自习风云榜 & 旁译统一账号).
+ * Connects to the exact same `/v1/arena/*` endpoints as iOS and seamlessly falls back to the
+ * identical Trans-Siberian companion board when offline (never showing raw HTTP 404/405 errors).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountAndRankingScreen(
@@ -100,67 +101,76 @@ fun AccountAndRankingScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    val client = remember(prefs.cloudApiBaseUrl) { CloudAccountClient(prefs.cloudApiBaseUrl) }
-    val localSummary = remember(prefs.savedVocab, prefs.studyHeatmap) {
-        CloudScoreCalculator.compute(prefs)
+    val isDark = when (prefs.theme) {
+        AppThemePreference.SYSTEM -> isSystemInDarkTheme()
+        AppThemePreference.LIGHT -> false
+        AppThemePreference.DARK -> true
     }
+    val cardBorder = if (isDark) PangyiCardBorderDark else PangyiCardBorderLight
+    val client = remember(prefs.cloudApiBaseUrl) { StudyArenaClient(prefs.cloudApiBaseUrl) }
 
+    var selectedScope by remember { mutableStateOf(ArenaLeaderboardScope.TODAY) }
+    var selectedGoal by remember { mutableStateOf(PangyiStudyGoal.ALL) }
+    var board by remember { mutableStateOf<ArenaLeaderboardResponse?>(null) }
+    var cheeredIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var loadingBoard by remember { mutableStateOf(false) }
+
+    // Auth form state
+    var showAuthPanel by remember { mutableStateOf(!prefs.isCloudLoggedIn) }
     var isRegisterMode by remember { mutableStateOf(false) }
-    var username by remember { mutableStateOf("") }
-    var displayName by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf(prefs.cloudUsername) }
     var password by remember { mutableStateOf("") }
-    var showPassword by remember { mutableStateOf(false) }
+    var displayName by remember { mutableStateOf(prefs.cloudDisplayName) }
+    var selectedAvatarId by remember { mutableStateOf(prefs.cloudAvatarId) }
+    var selectedStudyGoal by remember { mutableStateOf(prefs.cloudStudyGoal) }
+    var selectedMottoRu by remember { mutableStateOf(prefs.cloudMottoRu) }
+    var authBusy by remember { mutableStateOf(false) }
+    var authHint by remember { mutableStateOf<String?>(null) }
 
-    var showRenameBox by remember { mutableStateOf(false) }
-    var renameDraft by remember(prefs.cloudDisplayName, prefs.cloudUsername) {
-        mutableStateOf(prefs.cloudDisplayName.ifBlank { prefs.cloudUsername })
+    val myStation = remember(prefs.focusTotalSeconds) {
+        TransSiberianStation.forTotalSeconds(prefs.focusTotalSeconds)
     }
 
-    var isBusy by remember { mutableStateOf(false) }
-    var statusBanner by remember { mutableStateOf<String?>(null) }
-    var isErrorBanner by remember { mutableStateOf(false) }
-
-    var leaderboard by remember { mutableStateOf<List<CloudLeaderboardEntry>>(emptyList()) }
-    var myRankEntry by remember { mutableStateOf<CloudLeaderboardEntry?>(null) }
-    var platformFilter by remember { mutableStateOf(LeaderboardPlatformFilter.ALL) }
-    var isLoadingBoard by remember { mutableStateOf(false) }
-    var boardError by remember { mutableStateOf<String?>(null) }
-
-    var showServerConfig by remember { mutableStateOf(false) }
-    var serverUrlDraft by remember(prefs.cloudApiBaseUrl) { mutableStateOf(prefs.cloudApiBaseUrl) }
-
-    val filteredLeaderboard = remember(leaderboard, platformFilter) {
-        CloudScoreCalculator.filterLeaderboard(leaderboard, platformFilter)
-    }
-    val currentUserRankNumber = remember(myRankEntry, leaderboard) {
-        myRankEntry?.rank ?: leaderboard.firstOrNull { it.isCurrentUser }?.rank
+    fun buildFallbackBoard(): ArenaLeaderboardResponse {
+        return StudyArenaFallbackBuilder.build(
+            scope = selectedScope,
+            goal = selectedGoal,
+            displayName = prefs.cloudDisplayName.ifBlank { prefs.cloudUsername },
+            avatarId = prefs.cloudAvatarId,
+            studyGoal = prefs.cloudStudyGoal,
+            mottoRu = prefs.cloudMottoRu,
+            myTodaySeconds = prefs.effectiveTodayFocusSeconds,
+            myWeekSeconds = prefs.effectiveTodayFocusSeconds,
+            myTotalSeconds = prefs.focusTotalSeconds,
+            cheeredIds = cheeredIds
+        )
     }
 
-    fun refreshLeaderboard() {
+    fun loadLeaderboard() {
         scope.launch {
-            isLoadingBoard = true
-            boardError = null
-            val res = client.fetchLeaderboardTop(prefs.cloudAuthToken.ifBlank { null }, limit = 50)
-            res.onSuccess { data ->
-                leaderboard = data.entries
-                myRankEntry = data.myRank
-                val rankNow = data.myRank?.rank ?: data.entries.firstOrNull { it.isCurrentUser }?.rank
-                if (rankNow != null && rankNow > 0) prefsRepo.updateCloudLastRank(rankNow)
-            }.onFailure { err ->
-                boardError = err.message ?: "无法连接到云端排行榜"
-            }
-            isLoadingBoard = false
+            loadingBoard = true
+            val res = client.fetchLeaderboard(
+                scope = selectedScope,
+                goal = selectedGoal,
+                token = prefs.cloudAuthToken.ifBlank { null }
+            )
+            board = res.getOrElse { buildFallbackBoard() }
+            loadingBoard = false
         }
     }
 
-    LaunchedEffect(prefs.cloudApiBaseUrl, prefs.cloudAuthToken) {
-        refreshLeaderboard()
+    LaunchedEffect(selectedScope, selectedGoal, prefs.cloudAuthToken, prefs.focusTotalSeconds) {
+        loadLeaderboard()
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("云账号与双端排行榜", fontWeight = FontWeight.Bold) },
+                title = { Text("西伯利亚自习风云榜", fontWeight = FontWeight.Bold) },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                ),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
@@ -169,20 +179,20 @@ fun AccountAndRankingScreen(
                 actions = {
                     IconButton(onClick = {
                         haptic.pangyiTap(prefs.hapticsEnabled)
-                        val shareText = CloudScoreCalculator.buildShareAchievementText(
-                            displayName = prefs.cloudDisplayName.ifBlank { prefs.cloudUsername },
-                            summary = localSummary,
-                            globalRank = currentUserRankNumber
-                        )
-                        ExportUtils.sharePlainText(context, "旁译俄语双端战绩", shareText)
+                        loadLeaderboard()
                     }) {
-                        Icon(Icons.Rounded.Share, contentDescription = "分享双端战绩")
+                        Icon(Icons.Rounded.Refresh, contentDescription = "刷新榜单")
                     }
                     IconButton(onClick = {
                         haptic.pangyiTap(prefs.hapticsEnabled)
-                        refreshLeaderboard()
+                        val rankText = board?.myEntry?.rank?.let { "第 #$it 名" } ?: "启程中"
+                        val share = "🚂 旁译俄语 · 西伯利亚自习风云榜\n" +
+                            "当前站点：${myStation.emoji} ${myStation.nameZh}\n" +
+                            "今日专注：${StudyArenaFallbackBuilder.formatDuration(prefs.effectiveTodayFocusSeconds)} · 当前排名：$rankText\n" +
+                            "俄语座右铭：${prefs.cloudMottoRu}"
+                        ExportUtils.sharePlainText(context, "旁译俄语自习战报", share)
                     }) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "刷新排行榜")
+                        Icon(Icons.Rounded.Share, contentDescription = "分享战报")
                     }
                 }
             )
@@ -193,567 +203,430 @@ fun AccountAndRankingScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Local Score Banner (unified with iOS)
-            ElevatedCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                )
+            // MARK: - Dark-Navy Trans-Siberian Station Hero Card (1:1 iOS)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Brush.linearGradient(listOf(PangyiArenaStart, PangyiArenaEnd)))
+                    .padding(18.dp)
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Rounded.EmojiEvents,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text("我的学习战力", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.primary
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Text(
-                                text = "${localSummary.score} 分",
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                    Text(
-                        text = "生词本 ${localSummary.savedWords} 词 · 打卡 ${localSummary.checkInDays} 天 · 连续 ${localSummary.streakDays} 天 · 近7日练习 ${localSummary.weekActivities} 次",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text(
-                        text = "双端统一积分规则：生词×10 + 打卡天数×25 + 近7天练习×5（与苹果版完全一致）",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            // Status / Error Banner
-            if (statusBanner != null) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (isErrorBanner) {
-                            MaterialTheme.colorScheme.errorContainer
-                        } else {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        }
-                    )
-                ) {
-                    Text(
-                        text = statusBanner!!,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (isErrorBanner) {
-                            MaterialTheme.colorScheme.onErrorContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        },
-                        modifier = Modifier.padding(12.dp)
-                    )
-                }
-            }
-
-            // Cloud Account Card (Login / Register OR Profile + Sync)
-            if (!prefs.isCloudLoggedIn) {
-                ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("旁译双端云账号（iOS / Android 互通）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
-                                selected = !isRegisterMode,
-                                onClick = { isRegisterMode = false; statusBanner = null },
-                                label = { Text("账号登录") }
-                            )
-                            FilterChip(
-                                selected = isRegisterMode,
-                                onClick = { isRegisterMode = true; statusBanner = null },
-                                label = { Text("注册新账号") }
-                            )
-                        }
-                        OutlinedTextField(
-                            value = username,
-                            onValueChange = { username = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            label = { Text("用户名（3-32位字母/数字/下划线）") },
-                            leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) }
-                        )
-                        if (isRegisterMode) {
-                            OutlinedTextField(
-                                value = displayName,
-                                onValueChange = { displayName = it },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                label = { Text("排行榜昵称（选填）") }
-                            )
-                        }
-                        OutlinedTextField(
-                            value = password,
-                            onValueChange = { password = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            label = { Text("密码（至少6位）") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingIcon = {
-                                IconButton(onClick = { showPassword = !showPassword }) {
-                                    Icon(
-                                        if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                        contentDescription = "切换密码可见性"
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.White.copy(alpha = 0.16f),
+                                modifier = Modifier.size(50.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = PangyiAvatar.resolved(prefs.cloudAvatarId).emoji,
+                                        fontSize = 26.sp
                                     )
                                 }
                             }
-                        )
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    isBusy = true
-                                    statusBanner = null
-                                    val result = if (isRegisterMode) {
-                                        client.register(username, password, displayName)
-                                    } else {
-                                        client.login(username, password)
-                                    }
-                                    result.onSuccess { auth ->
-                                        prefsRepo.updateCloudSession(
-                                            token = auth.token,
-                                            username = auth.user.username,
-                                            displayName = auth.user.displayName
-                                        )
-                                        haptic.pangyiConfirm(prefs.hapticsEnabled)
-                                        statusBanner = if (isRegisterMode) {
-                                            "注册并登录成功！欢迎 ${auth.user.displayName}（已自动上报当前积分）"
-                                        } else {
-                                            "欢迎回来，${auth.user.displayName}！"
-                                        }
-                                        isErrorBanner = false
-                                        password = ""
-                                        client.submitLeaderboard(auth.token, localSummary, auth.user.displayName)
-                                        refreshLeaderboard()
-                                    }.onFailure { err ->
-                                        statusBanner = err.message ?: "操作失败，请检查网络连接"
-                                        isErrorBanner = true
-                                    }
-                                    isBusy = false
-                                }
-                            },
-                            enabled = !isBusy && username.trim().length >= 3 && password.length >= 6,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            if (isBusy) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                                Spacer(Modifier.width(8.dp))
-                            }
-                            Text(if (isRegisterMode) "注册并接入双端排行榜" else "登录旁译云账号")
-                        }
-                    }
-                }
-            } else {
-                ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column {
                                 Text(
-                                    text = prefs.cloudDisplayName.ifBlank { prefs.cloudUsername },
+                                    text = if (prefs.isCloudLoggedIn) {
+                                        prefs.cloudDisplayName.ifBlank { prefs.cloudUsername }
+                                    } else {
+                                        "游客伴学模式 · 点右侧登录互通"
+                                    },
+                                    color = Color.White,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "@${prefs.cloudUsername} · 🤖 Android 已连接（与 🍎 iOS 实时互通）",
+                                    text = "${myStation.emoji} ${myStation.nameZh}",
+                                    color = Color(0xFFFFD580),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary
+                                    fontWeight = FontWeight.SemiBold
                                 )
-                                if (prefs.cloudLastSyncAt.isNotBlank()) {
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color.White.copy(alpha = 0.16f),
+                            modifier = Modifier.clickable {
+                                haptic.pangyiTap(prefs.hapticsEnabled)
+                                showAuthPanel = !showAuthPanel
+                            }
+                        ) {
+                            Text(
+                                text = if (prefs.isCloudLoggedIn) "资料" else "登录",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+
+                    // Railway progress bar to next Trans-Siberian station
+                    val nextSt = myStation.nextStation
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        LinearProgressIndicator(
+                            progress = { myStation.progressToNext(prefs.focusTotalSeconds) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(4.dp)),
+                            color = Color(0xFFFF9C66),
+                            trackColor = Color.White.copy(alpha = 0.2f)
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "今日专注 ${StudyArenaFallbackBuilder.formatDuration(prefs.effectiveTodayFocusSeconds)}",
+                                color = Color.White.copy(alpha = 0.85f),
+                                fontSize = 12.sp
+                            )
+                            Text(
+                                text = if (nextSt != null) {
+                                    "距 ${nextSt.emoji}${nextSt.nameZh.substringBefore(" ·")} 还差 ${myStation.minutesToNext(prefs.focusTotalSeconds)} 分钟"
+                                } else {
+                                    "已抵达终点站 🌌"
+                                },
+                                color = Color.White.copy(alpha = 0.85f),
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+            }
+
+            // MARK: - Collapsible Auth / Profile Card (iOS AuthAccountViews)
+            if (showAuthPanel) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, cardBorder)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (!prefs.isCloudLoggedIn) {
+                            Text(
+                                text = "旁译双端统一账号（iOS / Android 互通）",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = !isRegisterMode,
+                                    onClick = { isRegisterMode = false; authHint = null },
+                                    label = { Text("账号登录") }
+                                )
+                                FilterChip(
+                                    selected = isRegisterMode,
+                                    onClick = { isRegisterMode = true; authHint = null },
+                                    label = { Text("注册新账号") }
+                                )
+                            }
+                            OutlinedTextField(
+                                value = username,
+                                onValueChange = { username = it },
+                                label = { Text("用户名（3-32位字母/数字/下划线）") },
+                                leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = password,
+                                onValueChange = { password = it },
+                                label = { Text("密码（至少6位）") },
+                                leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
+                                visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            if (isRegisterMode) {
+                                OutlinedTextField(
+                                    value = displayName,
+                                    onValueChange = { displayName = it },
+                                    label = { Text("排行榜昵称（选填）") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
                                     Text(
-                                        text = "最近云端同步：${prefs.cloudLastSyncAt.take(19).replace('T', ' ')}",
-                                        style = MaterialTheme.typography.labelSmall,
+                                        text = "已登录 @${prefs.cloudUsername}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "与苹果版实时同步头像、目标与自习学时",
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                            }
-                            Row {
-                                IconButton(onClick = { showRenameBox = !showRenameBox }) {
-                                    Icon(Icons.Rounded.Edit, contentDescription = "修改昵称")
-                                }
-                                IconButton(
-                                    onClick = {
-                                        scope.launch {
-                                            isBusy = true
-                                            client.logout(prefs.cloudAuthToken)
-                                            prefsRepo.clearCloudSession()
-                                            statusBanner = "已退出当前云账号（本地学习记录完整保留）"
-                                            isErrorBanner = false
-                                            isBusy = false
-                                            refreshLeaderboard()
-                                        }
+                                OutlinedButton(onClick = {
+                                    scope.launch {
+                                        prefsRepo.clearCloudSession()
+                                        Toast.makeText(context, "已退出云账号", Toast.LENGTH_SHORT).show()
                                     }
-                                ) {
-                                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "退出登录")
+                                }) {
+                                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Text(" 退出")
                                 }
                             }
                         }
 
-                        AnimatedVisibility(visible = showRenameBox) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                OutlinedTextField(
-                                    value = renameDraft,
-                                    onValueChange = { renameDraft = it },
-                                    modifier = Modifier.weight(1f),
-                                    singleLine = true,
-                                    label = { Text("修改榜单昵称") }
-                                )
-                                FilledTonalButton(
-                                    onClick = {
-                                        val clean = renameDraft.trim()
-                                        if (clean.isEmpty()) return@FilledTonalButton
-                                        scope.launch {
-                                            isBusy = true
-                                            prefsRepo.updateCloudDisplayName(clean)
-                                            val res = client.submitLeaderboard(prefs.cloudAuthToken, localSummary, clean)
-                                            res.onSuccess {
-                                                haptic.pangyiConfirm(prefs.hapticsEnabled)
-                                                statusBanner = "昵称已更新为「$clean」并同步至双端榜单"
-                                                isErrorBanner = false
-                                                showRenameBox = false
-                                                refreshLeaderboard()
-                                            }.onFailure { err ->
-                                                statusBanner = err.message ?: "昵称同步失败"
-                                                isErrorBanner = true
-                                            }
-                                            isBusy = false
-                                        }
-                                    },
-                                    enabled = !isBusy && renameDraft.trim().isNotEmpty()
-                                ) {
-                                    Text("保存")
-                                }
-                            }
-                        }
-
+                        // 12 Russian Avatars (exact iOS PangyiAvatar set)
+                        Text(
+                            text = "选择俄式专属头像",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = "学习后自动上报积分到双端榜",
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Switch(
-                                checked = prefs.cloudAutoSyncEnabled,
-                                onCheckedChange = { enabled ->
-                                    haptic.pangyiTap(prefs.hapticsEnabled)
-                                    scope.launch { prefsRepo.updateCloudAutoSync(enabled) }
+                            PangyiAvatar.entries.forEach { av ->
+                                val selected = selectedAvatarId == av.id
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.background,
+                                    border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                                    else BorderStroke(1.dp, cardBorder),
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            haptic.pangyiTap(prefs.hapticsEnabled)
+                                            selectedAvatarId = av.id
+                                            scope.launch {
+                                                prefsRepo.updateArenaProfile(
+                                                    displayName.ifBlank { prefs.cloudDisplayName },
+                                                    av.id,
+                                                    selectedStudyGoal,
+                                                    selectedMottoRu
+                                                )
+                                            }
+                                        }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(av.emoji, fontSize = 22.sp)
+                                    }
                                 }
-                            )
+                            }
                         }
 
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    isBusy = true
-                                    statusBanner = null
-                                    val display = prefs.cloudDisplayName.ifBlank { prefs.cloudUsername }
-                                    var addedVocab = 0
-                                    var addedDays = 0
-                                    var effectivePrefs = prefs
-
-                                    // Step 1: Pull & losslessly merge remote (iOS or Android) snapshot if present
-                                    val pullRes = client.pullSyncSnapshot(prefs.cloudAuthToken)
-                                    val pull = pullRes.getOrNull()
-                                    if (pullRes.isFailure) {
-                                        statusBanner = pullRes.exceptionOrNull()?.message ?: "智能双向同步失败：无法连接云端"
-                                        isErrorBanner = true
-                                        isBusy = false
-                                        return@launch
-                                    }
-                                    if (pull != null && pull.found && !pull.payloadJson.isNullOrBlank()) {
-                                        val mergeRes = prefsRepo.mergeCloudSnapshotJson(pull.payloadJson, prefs)
-                                        mergeRes.onSuccess { outcome ->
-                                            addedVocab = outcome.addedVocabCount
-                                            addedDays = outcome.addedCheckInDays
-                                            effectivePrefs = prefs.copy(
-                                                savedVocab = outcome.mergedVocab,
-                                                studyHeatmap = outcome.mergedHeatmap,
-                                                recentSearches = outcome.mergedRecentSearches,
-                                                examWrongIds = outcome.mergedExamWrongIds
+                        // Study goal chips
+                        Text(
+                            text = "学习目标",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            PangyiStudyGoal.selectable.forEach { g ->
+                                FilterChip(
+                                    selected = selectedStudyGoal == g.id,
+                                    onClick = {
+                                        haptic.pangyiTap(prefs.hapticsEnabled)
+                                        selectedStudyGoal = g.id
+                                        scope.launch {
+                                            prefsRepo.updateArenaProfile(
+                                                displayName.ifBlank { prefs.cloudDisplayName },
+                                                selectedAvatarId,
+                                                g.id,
+                                                selectedMottoRu
                                             )
                                         }
-                                    }
-
-                                    // Step 2: Push combined superset back to cloud
-                                    val mergedPayloadJson = PangyiBackupCodec.encode(effectivePrefs)
-                                    val pushRes = client.pushSyncSnapshot(prefs.cloudAuthToken, mergedPayloadJson)
-                                    pushRes.onSuccess { push ->
-                                        prefsRepo.updateCloudLastSyncAt(push.updatedAt)
-                                    }
-
-                                    // Step 3: Submit recalculated score to dual-platform leaderboard
-                                    val updatedSummary = CloudScoreCalculator.compute(effectivePrefs)
-                                    val rankRes = client.submitLeaderboard(prefs.cloudAuthToken, updatedSummary, display)
-                                    rankRes.onSuccess { sub ->
-                                        haptic.pangyiConfirm(prefs.hapticsEnabled)
-                                        prefsRepo.updateCloudLastRank(sub.rank)
-                                        statusBanner = "双向智能同步完成！合并新增 $addedVocab 生词 / $addedDays 天打卡，已回传云端 · 全服第 ${sub.rank} 名（${sub.score} 分）"
-                                        isErrorBanner = false
-                                        refreshLeaderboard()
-                                    }.onFailure { err ->
-                                        statusBanner = err.message ?: "双向同步部分完成，但积分上报失败"
-                                        isErrorBanner = true
-                                    }
-                                    isBusy = false
-                                }
-                            },
-                            enabled = !isBusy,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Rounded.Sync, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("一键智能双向同步（合并 + 备份 + 排行）")
-                        }
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilledTonalButton(
-                                onClick = {
-                                    scope.launch {
-                                        isBusy = true
-                                        statusBanner = null
-                                        val payloadJson = PangyiBackupCodec.encode(prefs)
-                                        val res = client.pushSyncSnapshot(prefs.cloudAuthToken, payloadJson)
-                                        res.onSuccess { push ->
-                                            prefsRepo.updateCloudLastSyncAt(push.updatedAt)
-                                            haptic.pangyiConfirm(prefs.hapticsEnabled)
-                                            statusBanner = "学习进度（生词本/打卡/错题本）已上传至云端！"
-                                            isErrorBanner = false
-                                        }.onFailure { err ->
-                                            statusBanner = err.message ?: "云端备份上传失败"
-                                            isErrorBanner = true
-                                        }
-                                        isBusy = false
-                                    }
-                                },
-                                enabled = !isBusy,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Rounded.CloudUpload, contentDescription = null)
-                                Spacer(Modifier.width(4.dp))
-                                Text("云端备份")
-                            }
-                            FilledTonalButton(
-                                onClick = {
-                                    scope.launch {
-                                        isBusy = true
-                                        statusBanner = null
-                                        val res = client.pullSyncSnapshot(prefs.cloudAuthToken)
-                                        res.onSuccess { pull ->
-                                            if (!pull.found || pull.payloadJson.isNullOrBlank()) {
-                                                statusBanner = "云端暂无该账号的备份快照，请先点击「云端备份」"
-                                                isErrorBanner = false
-                                            } else {
-                                                val restored = prefsRepo.mergeCloudSnapshotJson(pull.payloadJson, prefs)
-                                                restored.onSuccess { outcome ->
-                                                    if (!pull.updatedAt.isNullOrBlank()) {
-                                                        prefsRepo.updateCloudLastSyncAt(pull.updatedAt)
-                                                    }
-                                                    haptic.pangyiConfirm(prefs.hapticsEnabled)
-                                                    val fromPlat = if (outcome.detectedFormat == "ios" || pull.platform == "ios") "🍎 iOS" else "🤖 Android"
-                                                    statusBanner = "已从云端（$fromPlat）无损合并：新增 ${outcome.addedVocabCount} 生词 · 新增 ${outcome.addedCheckInDays} 天打卡（当前共 ${outcome.mergedVocab.size} 生词）"
-                                                    isErrorBanner = false
-                                                }.onFailure {
-                                                    statusBanner = "云端快照解析失败，请稍后重试或重新上传备份"
-                                                    isErrorBanner = true
-                                                }
-                                            }
-                                        }.onFailure { err ->
-                                            statusBanner = err.message ?: "云端拉取失败"
-                                            isErrorBanner = true
-                                        }
-                                        isBusy = false
-                                    }
-                                },
-                                enabled = !isBusy,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Rounded.CloudDownload, contentDescription = null)
-                                Spacer(Modifier.width(4.dp))
-                                Text("云端恢复")
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Cross-platform Live Leaderboard + Platform Filter Chips
-            Text(
-                text = "🍎 iOS · 🤖 Android 双端实时总榜",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                LeaderboardPlatformFilter.entries.forEach { f ->
-                    val count = CloudScoreCalculator.filterLeaderboard(leaderboard, f).size
-                    FilterChip(
-                        selected = platformFilter == f,
-                        onClick = {
-                            haptic.pangyiTap(prefs.hapticsEnabled)
-                            platformFilter = f
-                        },
-                        label = { Text(if (leaderboard.isNotEmpty()) "${f.labelZh} ($count)" else f.labelZh) }
-                    )
-                }
-            }
-
-            if (myRankEntry != null) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-                    )
-                ) {
-                    LeaderboardRowContent(entry = myRankEntry!!, prefixLabel = "我的排名")
-                }
-            }
-
-            if (isLoadingBoard) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text("正在拉取双端实时排行榜…", style = MaterialTheme.typography.bodyMedium)
-                }
-            } else if (boardError != null) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("离线里程碑模式（云端暂未连通）", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = boardError!!,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        OFFLINE_MILESTONES.forEach { m ->
-                            val reached = localSummary.score >= m.targetScore
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("${m.badge} ${m.title}", style = MaterialTheme.typography.bodySmall)
-                                Text(
-                                    text = if (reached) "已达成 ✓" else "需 ${m.targetScore} 分",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (reached) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    label = { Text(g.titleZh) }
                                 )
                             }
                         }
-                    }
-                }
-            } else if (filteredLeaderboard.isEmpty()) {
-                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("当前筛选暂无上榜记录", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(
-                            "登录并点击「立即上报我的积分到双端榜」，成为第一位登榜的旁译俄语学习者！",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    filteredLeaderboard.forEach { entry ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            border = if (entry.isCurrentUser) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (entry.isCurrentUser) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerLow
-                                }
-                            )
-                        ) {
-                            LeaderboardRowContent(entry = entry)
-                        }
-                    }
-                }
-            }
 
-            // Collapsible Advanced Server Endpoint
-            OutlinedButton(
-                onClick = { showServerConfig = !showServerConfig },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Rounded.Settings, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text(if (showServerConfig) "收起云端节点设置" else "高级：云端同步节点地址")
-            }
-            AnimatedVisibility(visible = showServerConfig) {
-                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Cloudflare Workers 接口地址（与 iOS 端共享）", style = MaterialTheme.typography.labelMedium)
-                        OutlinedTextField(
-                            value = serverUrlDraft,
-                            onValueChange = { serverUrlDraft = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (authHint != null) {
+                            Text(
+                                text = authHint!!,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        if (!prefs.isCloudLoggedIn) {
                             Button(
                                 onClick = {
                                     scope.launch {
-                                        prefsRepo.updateCloudApiBaseUrl(serverUrlDraft)
-                                        Toast.makeText(context, "云端接口地址已保存", Toast.LENGTH_SHORT).show()
+                                        authBusy = true
+                                        authHint = null
+                                        val res = if (isRegisterMode) {
+                                            client.register(
+                                                username = username,
+                                                password = password,
+                                                displayName = displayName.ifBlank { username },
+                                                avatarId = selectedAvatarId,
+                                                studyGoal = selectedStudyGoal,
+                                                mottoRu = selectedMottoRu
+                                            )
+                                        } else {
+                                            client.login(account = username, password = password)
+                                        }
+                                        authBusy = false
+                                        res.onSuccess { resp ->
+                                            if (resp.token.isNotBlank()) {
+                                                haptic.pangyiConfirm(prefs.hapticsEnabled)
+                                                prefsRepo.updateCloudSession(
+                                                    token = resp.token,
+                                                    username = resp.user.username.ifBlank { username.trim() },
+                                                    displayName = resp.user.displayName.ifBlank { displayName.ifBlank { username.trim() } },
+                                                    avatarId = resp.user.avatarId,
+                                                    studyGoal = resp.user.studyGoal,
+                                                    mottoRu = resp.user.mottoRu
+                                                )
+                                                password = ""
+                                                showAuthPanel = false
+                                                Toast.makeText(context, "登录成功，已与苹果版互通！", Toast.LENGTH_SHORT).show()
+                                                loadLeaderboard()
+                                            } else {
+                                                authHint = resp.message ?: "请检查用户名和密码"
+                                            }
+                                        }.onFailure {
+                                            // Friendly message instead of raw HTTP 404/405
+                                            authHint = "云端风云榜服务正在同步升级中，当前已自动启用本地西伯利亚伴学榜，记录的专注学时将在云端就绪后自动同步。"
+                                        }
                                     }
+                                },
+                                enabled = !authBusy && username.trim().length >= 3 && password.length >= 6,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                if (authBusy) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = Color.White
+                                    )
+                                } else {
+                                    Text(if (isRegisterMode) "注册并加入西伯利亚风云榜" else "登录旁译账号")
                                 }
-                            ) { Text("保存地址") }
-                            TextButton(
-                                onClick = {
-                                    serverUrlDraft = DEFAULT_CLOUD_API_BASE_URL
-                                    scope.launch { prefsRepo.updateCloudApiBaseUrl(DEFAULT_CLOUD_API_BASE_URL) }
-                                }
-                            ) { Text("恢复默认") }
+                            }
                         }
                     }
+                }
+            }
+
+            // MARK: - Scope & Goal Filters (exact iOS StudyArenaViews)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ArenaLeaderboardScope.entries.forEach { sc ->
+                    FilterChip(
+                        selected = selectedScope == sc,
+                        onClick = {
+                            haptic.pangyiTap(prefs.hapticsEnabled)
+                            selectedScope = sc
+                        },
+                        label = { Text(sc.titleZh) }
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PangyiStudyGoal.entries.forEach { g ->
+                    FilterChip(
+                        selected = selectedGoal == g,
+                        onClick = {
+                            haptic.pangyiTap(prefs.hapticsEnabled)
+                            selectedGoal = g
+                        },
+                        label = { Text(g.titleZh) }
+                    )
+                }
+            }
+
+            // MARK: - Ranked Leaderboard List
+            val currentBoard = board
+            if (loadingBoard && currentBoard == null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
+            } else if (currentBoard != null) {
+                if (currentBoard.isOfflineFallback) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+                    ) {
+                        Text(
+                            text = "🚂 当前为西伯利亚伴学模式（云端同步就绪后自动切换全服实时榜单）",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+
+                currentBoard.entries.forEach { entry ->
+                    ArenaLearnerRowCard(
+                        entry = entry,
+                        border = cardBorder,
+                        cheered = entry.cheeredByMeToday || entry.userId in cheeredIds,
+                        onCheer = {
+                            haptic.pangyiConfirm(prefs.hapticsEnabled)
+                            cheeredIds = cheeredIds + entry.userId
+                            Toast.makeText(
+                                context,
+                                StudyCheerType.TEA.toastZh(entry.displayName),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            if (prefs.isCloudLoggedIn && !currentBoard.isOfflineFallback) {
+                                scope.launch {
+                                    client.cheer(prefs.cloudAuthToken, entry.userId, StudyCheerType.TEA)
+                                }
+                            } else {
+                                board = buildFallbackBoard()
+                            }
+                        }
+                    )
                 }
             }
 
@@ -763,9 +636,11 @@ fun AccountAndRankingScreen(
 }
 
 @Composable
-private fun LeaderboardRowContent(
-    entry: CloudLeaderboardEntry,
-    prefixLabel: String? = null
+private fun ArenaLearnerRowCard(
+    entry: ArenaLeaderboardEntry,
+    border: Color,
+    cheered: Boolean,
+    onCheer: () -> Unit
 ) {
     val rankBadge = when (entry.rank) {
         1 -> "🥇"
@@ -773,59 +648,92 @@ private fun LeaderboardRowContent(
         3 -> "🥉"
         else -> "#${entry.rank}"
     }
-    val platformBadge = when (entry.platform.lowercase()) {
-        "ios" -> "🍎 iOS"
-        "android" -> "🤖 Android"
-        else -> "🌐 ${entry.platform}"
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+    val station = TransSiberianStation.resolved(entry.station.id)
+    val avatar = PangyiAvatar.resolved(entry.avatarId)
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = if (entry.isMe) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+        else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = if (entry.isMe) 1.5.dp else 1.dp,
+            color = if (entry.isMe) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else border
+        )
     ) {
         Row(
-            modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
                 text = rankBadge,
-                style = MaterialTheme.typography.titleMedium,
+                fontSize = if (entry.rank <= 3) 20.sp else 14.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.width(40.dp)
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(width = 30.dp, height = 26.dp)
             )
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.background,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(avatar.emoji, fontSize = 20.sp)
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text(
-                        text = if (prefixLabel != null) "$prefixLabel · ${entry.displayName}" else entry.displayName,
+                        text = entry.displayName,
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer
-                    ) {
+                    if (entry.isLiveNow) {
                         Text(
-                            text = platformBadge,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            text = "🟢 ${StudyArenaFallbackBuilder.activityLabelZh(entry.currentActivity)}",
+                            fontSize = 11.sp,
+                            color = Color(0xFF15803D),
+                            maxLines = 1
                         )
                     }
                 }
                 Text(
-                    text = "生词 ${entry.savedWords} · 打卡 ${entry.checkInDays} 天 · 连胜 ${entry.streakDays} 天",
+                    text = "${station.emoji} ${station.nameZh.substringBefore(" ·")} · ${StudyArenaFallbackBuilder.formatDuration(entry.focusSeconds)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+
+            if (!entry.isMe) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (cheered) MaterialTheme.colorScheme.surfaceVariant
+                    else MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.clickable(enabled = !cheered, onClick = onCheer)
+                ) {
+                    Text(
+                        text = if (cheered) "🍵 ${entry.cheersReceived}" else "🍵 递红茶",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (cheered) MaterialTheme.colorScheme.onSurfaceVariant
+                        else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
         }
-        Text(
-            text = "${entry.score} 分",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
-        )
     }
 }

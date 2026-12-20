@@ -1,8 +1,12 @@
 package app.pangyi.android.ui.home
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,303 +14,592 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoStories
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Spellcheck
 import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.pangyi.android.core.AppPreferences
-import app.pangyi.android.core.CloudScoreCalculator
+import app.pangyi.android.core.AppPreferencesRepository
+import app.pangyi.android.core.AppThemePreference
+import app.pangyi.android.core.DailyStudySpotlight
 import app.pangyi.android.core.EbbinghausEngine
+import app.pangyi.android.core.Lexeme
 import app.pangyi.android.core.LexiconStatus
 import app.pangyi.android.core.OfflineDataRepository
 import app.pangyi.android.core.RussianTtsManager
-import app.pangyi.android.ui.components.RussianSpeakControls
+import app.pangyi.android.core.StudyArenaFallbackBuilder
+import app.pangyi.android.core.TransSiberianStation
 import app.pangyi.android.ui.components.StressedRussianText
 import app.pangyi.android.ui.components.pangyiTap
+import app.pangyi.android.ui.theme.PangyiArenaEnd
+import app.pangyi.android.ui.theme.PangyiArenaStart
+import app.pangyi.android.ui.theme.PangyiCardBorderDark
+import app.pangyi.android.ui.theme.PangyiCardBorderLight
+import app.pangyi.android.ui.theme.PangyiHeroEndDark
+import app.pangyi.android.ui.theme.PangyiHeroEndLight
+import app.pangyi.android.ui.theme.PangyiHeroStartDark
+import app.pangyi.android.ui.theme.PangyiHeroStartLight
+import app.pangyi.android.ui.theme.PangyiPosNoun
+import app.pangyi.android.ui.theme.PangyiPosVerb
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * 1:1 visual & structural parity with iOS `App/StudyHome.swift`:
+ * - Blue-teal brand hero gradient header (`#2459E0` -> `#0594A3`)
+ * - Crisp white pinned search capsule (`查单词，输入俄语、变格或中文` + `RU ⇄ ZH` badge)
+ * - 4 white hero shortcuts (`翻译`, `听读`, `阅读`, `全部功能`)
+ * - Clean curated `今日一词 · 离线精讲` (`DailyStudySpotlight`)
+ * - Dark-navy `西伯利亚自习风云榜` railway banner
+ * - Clean iOS grouped white cards on `#F2F2F7` canvas
+ */
 @Composable
 fun StudyHomeScreen(
     prefs: AppPreferences,
+    prefsRepo: AppPreferencesRepository,
     offlineRepo: OfflineDataRepository,
     lexiconStatus: LexiconStatus,
     tts: RussianTtsManager,
     onOpenDictionary: (String) -> Unit,
+    onOpenTranslate: () -> Unit,
+    onOpenListening: () -> Unit,
+    onOpenReading: () -> Unit,
     onOpenAlphabet: () -> Unit,
+    onOpenWordBooks: () -> Unit,
+    onOpenExams: () -> Unit,
     onOpenLearnTab: () -> Unit,
     onOpenReviewTab: () -> Unit,
     onOpenAccountRanking: () -> Unit = {}
 ) {
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var spotlightOffset by remember { mutableIntStateOf(0) }
-    val spotlight = remember(offlineRepo.coreLexicon.entries, spotlightOffset) {
-        EbbinghausEngine.dailySpotlight(
-            offlineRepo.coreLexicon.entries,
-            todayEpochDay = LocalDate.now().toEpochDay() + spotlightOffset
-        )
+
+    val isDark = when (prefs.theme) {
+        AppThemePreference.SYSTEM -> isSystemInDarkTheme()
+        AppThemePreference.LIGHT -> false
+        AppThemePreference.DARK -> true
+    }
+    val cardBorder = if (isDark) PangyiCardBorderDark else PangyiCardBorderLight
+
+    val dailyWord = remember(spotlightOffset) {
+        DailyStudySpotlight.wordOfDay(LocalDate.now(), offset = spotlightOffset)
+    }
+    val isDailySaved = remember(prefs.savedVocab, dailyWord.id) {
+        prefs.savedVocab.any { it.id == dailyWord.id || it.lemma == dailyWord.plainRussian }
     }
     val stats = remember(prefs.savedVocab, prefs.studyHeatmap) {
         EbbinghausEngine.computeDashboardStats(prefs.savedVocab, prefs.studyHeatmap)
     }
-    val scoreSummary = remember(prefs.savedVocab, prefs.studyHeatmap) {
-        CloudScoreCalculator.compute(prefs)
+    val currentStation = remember(prefs.focusTotalSeconds) {
+        TransSiberianStation.forTotalSeconds(prefs.focusTotalSeconds)
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
+    val heroGradient = Brush.linearGradient(
+        colors = if (isDark) listOf(PangyiHeroStartDark, PangyiHeroEndDark)
+        else listOf(PangyiHeroStartLight, PangyiHeroEndLight)
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState())
+    ) {
+        // MARK: - iOS Signature Blue-Teal Hero Header
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(heroGradient)
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 16.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Column {
-                        Text("旁译俄语 · Pangyi", fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "旁译俄语",
+                            color = Color.White,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                         Text(
                             text = if (lexiconStatus.ruZhReady) {
                                 "离线词库就绪 · ${lexiconStatus.totalOfflineEntries} 词"
                             } else {
-                                "核心离线词库就绪 · ${lexiconStatus.coreFallbackCount} 词"
+                                "离线精编词库就绪 · ${lexiconStatus.coreFallbackCount} 词"
                             },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 12.sp
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color.White.copy(alpha = 0.18f),
+                        modifier = Modifier.clickable {
+                            haptic.pangyiTap(prefs.hapticsEnabled)
+                            onOpenAccountRanking()
+                        }
+                    ) {
+                        Text(
+                            text = "${currentStation.emoji} ${if (prefs.isCloudLoggedIn) prefs.cloudDisplayName.ifBlank { prefs.cloudUsername } else "登录"}",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
                 }
-            )
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                placeholder = { Text("输入俄语（含变格变位）或中文秒查…") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = {
-                    onOpenDictionary(query.trim())
-                }),
-                trailingIcon = {
-                    if (query.isNotBlank()) {
-                        FilledTonalButton(
-                            onClick = { onOpenDictionary(query.trim()) },
-                            modifier = Modifier.padding(end = 6.dp)
+
+                // Crisp White Rounded Search Capsule (matches iOS StudyHome search bar)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (isDark) Color(0xFF1C1C1E) else Color.White,
+                    shadowElevation = 2.dp
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (query.isEmpty()) {
+                                Text(
+                                    text = "查单词，输入俄语、变格或中文",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 15.sp
+                                )
+                            }
+                            BasicTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                singleLine = true,
+                                textStyle = TextStyle(
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontSize = 15.sp
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(onSearch = {
+                                    onOpenDictionary(query.trim())
+                                }),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (query.isNotBlank()) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                            modifier = Modifier.clickable {
+                                haptic.pangyiTap(prefs.hapticsEnabled)
+                                onOpenDictionary(query.trim())
+                            }
                         ) {
-                            Text("查词")
+                            Text(
+                                text = if (query.isNotBlank()) "查词" else "RU ⇄ ZH",
+                                color = if (query.isNotBlank()) Color.White else MaterialTheme.colorScheme.primary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
                         }
                     }
                 }
-            )
 
+                // 4 White Hero Shortcuts (matching iOS StudyHome: 翻译 / 听读 / 阅读 / 全部功能)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    HeroShortcutItem(
+                        icon = Icons.Rounded.Translate,
+                        label = "翻译",
+                        onClick = {
+                            haptic.pangyiTap(prefs.hapticsEnabled)
+                            onOpenTranslate()
+                        }
+                    )
+                    HeroShortcutItem(
+                        icon = Icons.Rounded.Headphones,
+                        label = "听读",
+                        onClick = {
+                            haptic.pangyiTap(prefs.hapticsEnabled)
+                            onOpenListening()
+                        }
+                    )
+                    HeroShortcutItem(
+                        icon = Icons.Rounded.MenuBook,
+                        label = "阅读",
+                        onClick = {
+                            haptic.pangyiTap(prefs.hapticsEnabled)
+                            onOpenReading()
+                        }
+                    )
+                    HeroShortcutItem(
+                        icon = Icons.Rounded.GridView,
+                        label = "全部功能",
+                        onClick = {
+                            haptic.pangyiTap(prefs.hapticsEnabled)
+                            onOpenLearnTab()
+                        }
+                    )
+                }
+            }
+        }
+
+        // MARK: - Grouped Content Body
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
             if (prefs.recentSearches.isNotEmpty()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     prefs.recentSearches.take(6).forEach { recent ->
-                        SuggestionChip(
-                            onClick = {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, cardBorder),
+                            modifier = Modifier.clickable {
                                 haptic.pangyiTap(prefs.hapticsEnabled)
                                 onOpenDictionary(recent)
-                            },
-                            label = { Text(recent) }
-                        )
+                            }
+                        ) {
+                            Text(
+                                text = recent,
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
                     }
                 }
             }
 
-            // Cross-platform Cloud Account & Live Leaderboard Banner
-            ElevatedCard(
+            // MARK: - Curated Daily Word Card (`今日一词 · 离线精讲`, matching iOS DailyStudySpotlight)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, cardBorder)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "今日一词 · 离线精讲",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = PangyiPosNoun.copy(alpha = 0.12f)
+                            ) {
+                                Text(
+                                    text = dailyWord.level,
+                                    color = PangyiPosNoun,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = PangyiPosVerb.copy(alpha = 0.12f)
+                            ) {
+                                Text(
+                                    text = dailyWord.posTag,
+                                    color = PangyiPosVerb,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = {
+                                    haptic.pangyiTap(prefs.hapticsEnabled)
+                                    scope.launch {
+                                        prefsRepo.toggleSaveVocab(
+                                            Lexeme(
+                                                id = dailyWord.id,
+                                                lemma = dailyWord.plainRussian,
+                                                stress = dailyWord.russianStressed,
+                                                gloss = dailyWord.meaningZh,
+                                                source = "今日一词"
+                                            ),
+                                            LocalDate.now().toEpochDay()
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isDailySaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                    contentDescription = "收藏生词",
+                                    tint = if (isDailySaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    haptic.pangyiTap(prefs.hapticsEnabled)
+                                    spotlightOffset++
+                                },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = "换一词",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            StressedRussianText(
+                                text = dailyWord.russianStressed,
+                                prefs = prefs,
+                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = dailyWord.meaningZh,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    haptic.pangyiTap(prefs.hapticsEnabled)
+                                    tts.speak(dailyWord.plainRussian, prefs.speechRate.toFloat(), false)
+                                }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.VolumeUp,
+                                    contentDescription = "朗读",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Example box
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                haptic.pangyiTap(prefs.hapticsEnabled)
+                                tts.speak(dailyWord.plainExample, prefs.speechRate.toFloat(), false)
+                            },
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.background
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            StressedRussianText(
+                                text = dailyWord.exampleRuStressed,
+                                prefs = prefs,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
+                            )
+                            Text(
+                                text = dailyWord.exampleZh,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "💡 ${dailyWord.memoryTipZh}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+
+            // MARK: - Dark-Navy Trans-Siberian Study Arena Banner (exact iOS StudyHome style)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Brush.linearGradient(listOf(PangyiArenaStart, PangyiArenaEnd)))
                     .clickable {
                         haptic.pangyiTap(prefs.hapticsEnabled)
                         onOpenAccountRanking()
-                    },
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
-                )
+                    }
+                    .padding(16.dp)
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
                         modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.EmojiEvents,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary
-                        )
-                        Column {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.14f),
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(currentStation.emoji, fontSize = 22.sp)
+                            }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = if (prefs.isCloudLoggedIn) {
-                                    "云账号：${prefs.cloudDisplayName.ifBlank { prefs.cloudUsername }} · 双端排行榜"
-                                } else {
-                                    "登录旁译云账号 · 与苹果版实时排行互通"
-                                },
-                                style = MaterialTheme.typography.titleSmall,
+                                text = "西伯利亚自习风云榜",
+                                color = Color.White,
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = if (prefs.isCloudLoggedIn && prefs.cloudLastRank > 0) {
-                                "全服第 #${prefs.cloudLastRank} 名 · 战力 ${scoreSummary.score} 分 · 🍎 iOS / 🤖 Android 互通"
-                            } else {
-                                "当前战力 ${scoreSummary.score} 分 · 支持 🍎 iOS / 🤖 Android 跨端同步"
-                            },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = "${currentStation.nameZh} · 今日专注 ${StudyArenaFallbackBuilder.formatDuration(prefs.effectiveTodayFocusSeconds)}",
+                                color = Color.White.copy(alpha = 0.82f),
+                                style = MaterialTheme.typography.bodySmall
                             )
                         }
                     }
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.tertiary
-                    ) {
-                        Text(
-                            text = if (prefs.isCloudLoggedIn) "看榜单" else "去登录",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onTertiary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-            }
-
-            // Daily Spotlight Card with Next-Word Flipper
-            if (spotlight != null) {
-                ElevatedCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.elevatedCardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.8f)
                     )
-                ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.primary
-                            ) {
-                                Text(
-                                    text = "今日一词 · Слово дня",
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
-                            }
-                            TextButton(onClick = {
-                                haptic.pangyiTap(prefs.hapticsEnabled)
-                                spotlightOffset++
-                            }) {
-                                Icon(Icons.Rounded.Refresh, contentDescription = null)
-                                Text(" 换一词")
-                            }
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        StressedRussianText(
-                            text = spotlight.stress.ifBlank { spotlight.lemma },
-                            prefs = prefs,
-                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold)
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "${spotlight.pos} · ${spotlight.gloss}",
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        RussianSpeakControls(
-                            onSpeakNormal = {
-                                haptic.pangyiTap(prefs.hapticsEnabled)
-                                tts.speak(spotlight.lemma, prefs.speechRate.toFloat(), false)
-                            },
-                            onSpeakSlow = {
-                                haptic.pangyiTap(prefs.hapticsEnabled)
-                                tts.speak(spotlight.lemma, prefs.speechRate.toFloat(), true)
-                            }
-                        )
-                    }
                 }
             }
 
+            // MARK: - Core Learning Entries (Clean White iOS Grouped Cards)
             Text(
-                text = "快捷学习入口",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
+                text = "核心学习",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp, top = 2.dp)
             )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                QuickEntryCard(
-                    title = "33 俄语字母",
-                    subtitle = "印刷/手写对照 · 10题测验",
+                HomeModuleCard(
+                    title = "俄语 33 字母",
+                    subtitle = "印刷/手写对照 · 描红",
                     icon = Icons.Rounded.Spellcheck,
+                    tint = Color(0xFF2459E0),
+                    border = cardBorder,
                     modifier = Modifier.weight(1f),
-                    onClick = onOpenAlphabet
+                    onClick = {
+                        haptic.pangyiTap(prefs.hapticsEnabled)
+                        onOpenAlphabet()
+                    }
                 )
-                QuickEntryCard(
-                    title = "离线专业词典",
-                    subtitle = "21万俄汉 · 9.8万汉俄",
-                    icon = Icons.Rounded.Translate,
+                HomeModuleCard(
+                    title = "艾宾浩斯复习",
+                    subtitle = "待复习 ${stats.dueTodayCount} 词 · 连续 ${stats.streakDays} 天",
+                    icon = Icons.Rounded.AutoStories,
+                    tint = MaterialTheme.colorScheme.primary,
+                    border = cardBorder,
                     modifier = Modifier.weight(1f),
-                    onClick = { onOpenDictionary("") }
+                    onClick = {
+                        haptic.pangyiTap(prefs.hapticsEnabled)
+                        onOpenReviewTab()
+                    }
                 )
             }
 
@@ -314,74 +607,122 @@ fun StudyHomeScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                QuickEntryCard(
-                    title = "艾宾浩斯复习",
-                    subtitle = "今日待复习 ${stats.dueTodayCount} 词 · 连续 ${stats.streakDays} 天",
-                    icon = Icons.Rounded.CalendarMonth,
+                HomeModuleCard(
+                    title = "四模式背词书",
+                    subtitle = "${offlineRepo.wordBooks.books.size} 套词书 · 随身听/拼写",
+                    icon = Icons.Rounded.MenuBook,
+                    tint = Color(0xFF0594A3),
+                    border = cardBorder,
                     modifier = Modifier.weight(1f),
-                    onClick = onOpenReviewTab
+                    onClick = {
+                        haptic.pangyiTap(prefs.hapticsEnabled)
+                        onOpenWordBooks()
+                    }
                 )
-                QuickEntryCard(
-                    title = "全能学习中心",
-                    subtitle = "16 大核心板块全离线就绪",
-                    icon = Icons.Rounded.AutoStories,
+                HomeModuleCard(
+                    title = "高考 / 专四真题",
+                    subtitle = "${offlineRepo.exams.questions.size} 道真题 · 错题本",
+                    icon = Icons.Rounded.GridView,
+                    tint = Color(0xFF7D47DB),
+                    border = cardBorder,
                     modifier = Modifier.weight(1f),
-                    onClick = onOpenLearnTab
+                    onClick = {
+                        haptic.pangyiTap(prefs.hapticsEnabled)
+                        onOpenExams()
+                    }
                 )
             }
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text(
-                        text = "安卓专属全家桶已激活",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "支持 ① 任意 App 划词/分享整句标红重音 ② 桌面「今日一词」可翻词小组件 ③ 长按图标快捷直达查词/复习/标重音。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
         }
     }
 }
 
 @Composable
-private fun QuickEntryCard(
+private fun HeroShortcutItem(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = Color.White.copy(alpha = 0.2f),
+            modifier = Modifier.size(44.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+        Text(
+            text = label,
+            color = Color.White,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+@Composable
+private fun HomeModuleCard(
     title: String,
     subtitle: String,
     icon: ImageVector,
+    tint: Color,
+    border: Color,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    ElevatedCard(
+    Surface(
         modifier = modifier.clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp)
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, border)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
-            )
-            Spacer(Modifier.height(10.dp))
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(2.dp))
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = tint.copy(alpha = 0.12f),
+                modifier = Modifier.size(36.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
         }
     }
 }

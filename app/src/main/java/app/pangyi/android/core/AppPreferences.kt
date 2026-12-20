@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.time.LocalDate
 
 private val Context.pangyiDataStore by preferencesDataStore(name = "pangyi_prefs")
 
@@ -50,13 +52,22 @@ data class AppPreferences(
     val cloudAuthToken: String = "",
     val cloudUsername: String = "",
     val cloudDisplayName: String = "",
+    val cloudAvatarId: String = PangyiAvatar.COSMONAUT.id,
+    val cloudStudyGoal: String = PangyiStudyGoal.CET4.id,
+    val cloudMottoRu: String = PangyiRussianMottos.all.first().ruStressed,
     val cloudApiBaseUrl: String = DEFAULT_CLOUD_API_BASE_URL,
     val cloudLastSyncAt: String = "",
     val cloudAutoSyncEnabled: Boolean = true,
-    val cloudLastRank: Int = 0
+    val cloudLastRank: Int = 0,
+    val focusTodaySeconds: Int = 0,
+    val focusTotalSeconds: Int = 0,
+    val focusTodayEpochDay: Long = 0L
 ) {
     val isCloudLoggedIn: Boolean
         get() = cloudAuthToken.isNotBlank() && cloudUsername.isNotBlank()
+
+    val effectiveTodayFocusSeconds: Int
+        get() = if (focusTodayEpochDay == LocalDate.now().toEpochDay()) focusTodaySeconds else 0
 }
 
 @Serializable
@@ -129,10 +140,16 @@ class AppPreferencesRepository(private val context: Context) {
         val CLOUD_AUTH_TOKEN = stringPreferencesKey("cloud_auth_token")
         val CLOUD_USERNAME = stringPreferencesKey("cloud_username")
         val CLOUD_DISPLAY_NAME = stringPreferencesKey("cloud_display_name")
+        val CLOUD_AVATAR_ID = stringPreferencesKey("cloud_avatar_id")
+        val CLOUD_STUDY_GOAL = stringPreferencesKey("cloud_study_goal")
+        val CLOUD_MOTTO_RU = stringPreferencesKey("cloud_motto_ru")
         val CLOUD_API_BASE_URL = stringPreferencesKey("cloud_api_base_url")
         val CLOUD_LAST_SYNC_AT = stringPreferencesKey("cloud_last_sync_at")
         val CLOUD_AUTO_SYNC = booleanPreferencesKey("cloud_auto_sync")
         val CLOUD_LAST_RANK = intPreferencesKey("cloud_last_rank")
+        val FOCUS_TODAY_SECONDS = intPreferencesKey("focus_today_seconds")
+        val FOCUS_TOTAL_SECONDS = intPreferencesKey("focus_total_seconds")
+        val FOCUS_TODAY_EPOCH_DAY = longPreferencesKey("focus_today_epoch_day")
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.pangyiDataStore.data.map { prefs ->
@@ -173,19 +190,65 @@ class AppPreferencesRepository(private val context: Context) {
             cloudAuthToken = prefs[Keys.CLOUD_AUTH_TOKEN] ?: "",
             cloudUsername = prefs[Keys.CLOUD_USERNAME] ?: "",
             cloudDisplayName = prefs[Keys.CLOUD_DISPLAY_NAME] ?: "",
+            cloudAvatarId = (prefs[Keys.CLOUD_AVATAR_ID] ?: PangyiAvatar.COSMONAUT.id)
+                .ifBlank { PangyiAvatar.COSMONAUT.id },
+            cloudStudyGoal = (prefs[Keys.CLOUD_STUDY_GOAL] ?: PangyiStudyGoal.CET4.id)
+                .ifBlank { PangyiStudyGoal.CET4.id },
+            cloudMottoRu = (prefs[Keys.CLOUD_MOTTO_RU] ?: PangyiRussianMottos.all.first().ruStressed)
+                .ifBlank { PangyiRussianMottos.all.first().ruStressed },
             cloudApiBaseUrl = (prefs[Keys.CLOUD_API_BASE_URL] ?: DEFAULT_CLOUD_API_BASE_URL)
                 .ifBlank { DEFAULT_CLOUD_API_BASE_URL },
             cloudLastSyncAt = prefs[Keys.CLOUD_LAST_SYNC_AT] ?: "",
             cloudAutoSyncEnabled = prefs[Keys.CLOUD_AUTO_SYNC] ?: true,
-            cloudLastRank = prefs[Keys.CLOUD_LAST_RANK] ?: 0
+            cloudLastRank = prefs[Keys.CLOUD_LAST_RANK] ?: 0,
+            focusTodaySeconds = prefs[Keys.FOCUS_TODAY_SECONDS] ?: 0,
+            focusTotalSeconds = prefs[Keys.FOCUS_TOTAL_SECONDS] ?: 0,
+            focusTodayEpochDay = prefs[Keys.FOCUS_TODAY_EPOCH_DAY] ?: 0L
         )
     }
 
-    suspend fun updateCloudSession(token: String, username: String, displayName: String) {
+    suspend fun updateCloudSession(
+        token: String,
+        username: String,
+        displayName: String,
+        avatarId: String? = null,
+        studyGoal: String? = null,
+        mottoRu: String? = null
+    ) {
         context.pangyiDataStore.edit {
             it[Keys.CLOUD_AUTH_TOKEN] = token
             it[Keys.CLOUD_USERNAME] = username
             it[Keys.CLOUD_DISPLAY_NAME] = displayName
+            if (!avatarId.isNullOrBlank()) it[Keys.CLOUD_AVATAR_ID] = avatarId
+            if (!studyGoal.isNullOrBlank()) it[Keys.CLOUD_STUDY_GOAL] = studyGoal
+            if (!mottoRu.isNullOrBlank()) it[Keys.CLOUD_MOTTO_RU] = mottoRu
+        }
+    }
+
+    suspend fun updateArenaProfile(
+        displayName: String,
+        avatarId: String,
+        studyGoal: String,
+        mottoRu: String
+    ) {
+        context.pangyiDataStore.edit {
+            if (displayName.isNotBlank()) it[Keys.CLOUD_DISPLAY_NAME] = displayName.trim()
+            it[Keys.CLOUD_AVATAR_ID] = avatarId
+            it[Keys.CLOUD_STUDY_GOAL] = studyGoal
+            it[Keys.CLOUD_MOTTO_RU] = mottoRu
+        }
+    }
+
+    suspend fun addFocusSeconds(deltaSeconds: Int) {
+        if (deltaSeconds <= 0) return
+        val today = LocalDate.now().toEpochDay()
+        context.pangyiDataStore.edit { prefs ->
+            val savedDay = prefs[Keys.FOCUS_TODAY_EPOCH_DAY] ?: 0L
+            val curToday = if (savedDay == today) (prefs[Keys.FOCUS_TODAY_SECONDS] ?: 0) else 0
+            val curTotal = prefs[Keys.FOCUS_TOTAL_SECONDS] ?: 0
+            prefs[Keys.FOCUS_TODAY_EPOCH_DAY] = today
+            prefs[Keys.FOCUS_TODAY_SECONDS] = (curToday + deltaSeconds).coerceAtMost(16 * 3600)
+            prefs[Keys.FOCUS_TOTAL_SECONDS] = curTotal + deltaSeconds
         }
     }
 

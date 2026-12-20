@@ -1,9 +1,13 @@
 package app.pangyi.android.ui.settings
 
-import android.os.Build
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,19 +15,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -33,9 +36,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,10 +49,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.pangyi.android.core.AppFontScalePreference
 import app.pangyi.android.core.AppPreferences
 import app.pangyi.android.core.AppPreferencesRepository
@@ -55,11 +64,18 @@ import app.pangyi.android.core.AppThemePreference
 import app.pangyi.android.core.EbbinghausIntensity
 import app.pangyi.android.core.ExportUtils
 import app.pangyi.android.core.LexiconStatus
+import app.pangyi.android.core.PangyiAvatar
 import app.pangyi.android.core.PangyiBackupCodec
 import app.pangyi.android.core.RussianTtsManager
+import app.pangyi.android.core.StudyArenaFallbackBuilder
+import app.pangyi.android.core.TransSiberianStation
 import app.pangyi.android.ui.components.StressedRussianText
 import app.pangyi.android.ui.components.pangyiConfirm
 import app.pangyi.android.ui.components.pangyiTap
+import app.pangyi.android.ui.theme.PangyiCardBorderDark
+import app.pangyi.android.ui.theme.PangyiCardBorderLight
+import app.pangyi.android.ui.theme.PangyiHeroEndLight
+import app.pangyi.android.ui.theme.PangyiHeroStartLight
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -78,9 +94,25 @@ fun SettingsScreen(
     var showImportBox by remember { mutableStateOf(false) }
     var importJsonText by remember { mutableStateOf("") }
 
+    val isDark = when (prefs.theme) {
+        AppThemePreference.SYSTEM -> isSystemInDarkTheme()
+        AppThemePreference.LIGHT -> false
+        AppThemePreference.DARK -> true
+    }
+    val cardBorder = if (isDark) PangyiCardBorderDark else PangyiCardBorderLight
+    val station = remember(prefs.focusTotalSeconds) {
+        TransSiberianStation.forTotalSeconds(prefs.focusTotalSeconds)
+    }
+
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(title = { Text("设置中心 · 全局联动", fontWeight = FontWeight.Bold) })
+            TopAppBar(
+                title = { Text("我的", fontWeight = FontWeight.Bold) },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            )
         }
     ) { padding ->
         Column(
@@ -89,50 +121,73 @@ fun SettingsScreen(
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Cloud Account & Cross-Platform Leaderboard Card
-            ElevatedCard(
-                modifier = Modifier.fillMaxWidth(),
+            // MARK: - iOS-style Top Profile & Study Arena Header Card
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        haptic.pangyiTap(prefs.hapticsEnabled)
+                        onOpenAccountRanking()
+                    },
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                )
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, cardBorder)
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = if (prefs.isCloudLoggedIn) {
-                            "旁译云账号：${prefs.cloudDisplayName.ifBlank { prefs.cloudUsername }}"
-                        } else {
-                            "旁译云账号 · 双端数据互通（iOS / Android）"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = if (prefs.isCloudLoggedIn) {
-                            "@${prefs.cloudUsername} 已连接 · 与苹果版实时共享排行榜积分与云端快照"
-                        } else {
-                            "注册或登录后可与 🍎 苹果版实时共享全服排行榜排名，并支持学习进度云端同步"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Button(
-                        onClick = {
-                            haptic.pangyiTap(prefs.hapticsEnabled)
-                            onOpenAccountRanking()
-                        },
-                        modifier = Modifier.fillMaxWidth()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(PangyiHeroStartLight, PangyiHeroEndLight))),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.EmojiEvents, contentDescription = null)
-                        Text(if (prefs.isCloudLoggedIn) " 打开云账号与双端排行榜" else " 登录 / 注册并查看双端排行榜")
+                        Text(
+                            text = PangyiAvatar.resolved(prefs.cloudAvatarId).emoji,
+                            fontSize = 28.sp
+                        )
                     }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = if (prefs.isCloudLoggedIn) {
+                                prefs.cloudDisplayName.ifBlank { prefs.cloudUsername }
+                            } else {
+                                "登录旁译账号 · 西伯利亚风云榜"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "${station.emoji} ${station.nameZh} · 今日专注 ${StudyArenaFallbackBuilder.formatDuration(prefs.effectiveTodayFocusSeconds)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 
-            // Offline Lexicon Status Card
-            ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+            // MARK: - Offline Lexicon Status Card
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, cardBorder)
+            ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("离线词库状态", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text("俄汉 SQLite 词库：${if (lexiconStatus.ruZhReady) "${lexiconStatus.ruZhEntryCount} 词（已预置）" else "使用核心兜底词库"}")
@@ -145,92 +200,13 @@ fun SettingsScreen(
                 }
             }
 
-            // Learning Data Backup & Restore (Android Power Feature)
-            ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("学习数据全景 · 一键备份与恢复", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        "生词本 ${prefs.savedVocab.size} 词 · 打卡 ${prefs.studyHeatmap.size} 天 · 错题本 ${prefs.examWrongIds.size} 题 · 搜索历史 ${prefs.recentSearches.size} 条",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalButton(
-                            onClick = {
-                                haptic.pangyiConfirm(prefs.hapticsEnabled)
-                                val backup = PangyiBackupCodec.encode(prefs)
-                                ExportUtils.copyText(context, "旁译俄语数据备份", backup)
-                                Toast.makeText(context, "已复制全量学习数据 JSON 备份", Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Rounded.ContentCopy, contentDescription = null)
-                            Text(" 复制备份")
-                        }
-                        FilledTonalButton(
-                            onClick = {
-                                haptic.pangyiTap(prefs.hapticsEnabled)
-                                val backup = PangyiBackupCodec.encode(prefs)
-                                ExportUtils.sharePlainText(context, "旁译俄语学习数据备份 JSON", backup)
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Rounded.Share, contentDescription = null)
-                            Text(" 导出分享")
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            haptic.pangyiTap(prefs.hapticsEnabled)
-                            showImportBox = !showImportBox
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.Download, contentDescription = null)
-                        Text(if (showImportBox) " 收起恢复面板" else " 从 JSON 备份恢复学习数据")
-                    }
-                    AnimatedVisibility(visible = showImportBox) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = importJsonText,
-                                onValueChange = { importJsonText = it },
-                                modifier = Modifier.fillMaxWidth(),
-                                minLines = 3,
-                                maxLines = 6,
-                                placeholder = { Text("粘贴此前导出的旁译俄语 JSON 备份文本…") }
-                            )
-                            Button(
-                                onClick = {
-                                    scope.launch {
-                                        val res = prefsRepo.importBackupJson(importJsonText)
-                                        if (res.isSuccess) {
-                                            val payload = res.getOrNull()!!
-                                            haptic.pangyiConfirm(prefs.hapticsEnabled)
-                                            importJsonText = ""
-                                            showImportBox = false
-                                            Toast.makeText(
-                                                context,
-                                                "恢复成功：${payload.savedVocab.size} 生词 / ${payload.studyHeatmap.size} 天打卡",
-                                                Toast.LENGTH_LONG
-                                            ).show()
-                                        } else {
-                                            haptic.pangyiTap(prefs.hapticsEnabled)
-                                            Toast.makeText(context, "JSON 格式校验失败，请检查备份内容", Toast.LENGTH_LONG).show()
-                                        }
-                                    }
-                                },
-                                enabled = importJsonText.isNotBlank(),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("校验并恢复数据")
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Appearance & Dynamic Color
-            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+            // MARK: - Appearance & Typography (iOS-consistent)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, cardBorder)
+            ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("外观与字号", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -244,17 +220,6 @@ fun SettingsScreen(
                                 label = { Text(mode.titleZh) }
                             )
                         }
-                    }
-
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        SettingSwitchRow(
-                            title = "Material You 动态壁纸取色（安卓专属）",
-                            checked = prefs.dynamicColor,
-                            onCheckedChange = {
-                                haptic.pangyiTap(prefs.hapticsEnabled)
-                                scope.launch { prefsRepo.updateDynamicColor(it) }
-                            }
-                        )
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -272,10 +237,15 @@ fun SettingsScreen(
                 }
             }
 
-            // Russian Learning Preferences
-            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+            // MARK: - Russian Learning Preferences
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, cardBorder)
+            ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("俄语学习全局偏好", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("俄语学习偏好", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 
                     SettingSwitchRow(
                         title = "全局红色重音高亮",
@@ -349,10 +319,101 @@ fun SettingsScreen(
                                 Toast.makeText(context, "已恢复默认显示与朗读设置（学习记录已保留）", Toast.LENGTH_SHORT).show()
                             }
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
                     ) {
                         Icon(Icons.Rounded.Refresh, contentDescription = null)
                         Text(" 恢复默认偏好（保留学习记录）")
+                    }
+                }
+            }
+
+            // MARK: - Learning Data Backup & Restore
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, cardBorder)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("学习数据备份与恢复", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        "生词本 ${prefs.savedVocab.size} 词 · 打卡 ${prefs.studyHeatmap.size} 天 · 错题本 ${prefs.examWrongIds.size} 题 · 搜索历史 ${prefs.recentSearches.size} 条",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(
+                            onClick = {
+                                haptic.pangyiConfirm(prefs.hapticsEnabled)
+                                val backup = PangyiBackupCodec.encode(prefs)
+                                ExportUtils.copyText(context, "旁译俄语数据备份", backup)
+                                Toast.makeText(context, "已复制全量学习数据 JSON 备份", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = null)
+                            Text(" 复制备份")
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                haptic.pangyiTap(prefs.hapticsEnabled)
+                                val backup = PangyiBackupCodec.encode(prefs)
+                                ExportUtils.sharePlainText(context, "旁译俄语学习数据备份 JSON", backup)
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Share, contentDescription = null)
+                            Text(" 导出分享")
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            haptic.pangyiTap(prefs.hapticsEnabled)
+                            showImportBox = !showImportBox
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null)
+                        Text(if (showImportBox) " 收起恢复面板" else " 从 JSON 备份恢复学习数据")
+                    }
+                    AnimatedVisibility(visible = showImportBox) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = importJsonText,
+                                onValueChange = { importJsonText = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                minLines = 3,
+                                maxLines = 6,
+                                placeholder = { Text("粘贴此前导出的旁译俄语 JSON 备份文本…") }
+                            )
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        val res = prefsRepo.importBackupJson(importJsonText)
+                                        if (res.isSuccess) {
+                                            val payload = res.getOrNull()!!
+                                            haptic.pangyiConfirm(prefs.hapticsEnabled)
+                                            importJsonText = ""
+                                            showImportBox = false
+                                            Toast.makeText(
+                                                context,
+                                                "恢复成功：${payload.savedVocab.size} 生词 / ${payload.studyHeatmap.size} 天打卡",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        } else {
+                                            haptic.pangyiTap(prefs.hapticsEnabled)
+                                            Toast.makeText(context, "JSON 格式校验失败，请检查备份内容", Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                },
+                                enabled = importJsonText.isNotBlank(),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("校验并恢复数据")
+                            }
+                        }
                     }
                 }
             }

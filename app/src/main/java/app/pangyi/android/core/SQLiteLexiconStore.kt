@@ -27,6 +27,86 @@ class SQLiteLexiconStore(
         private const val ASSET_DIR = "lexicon"
         private const val RU_ZH_FILE = "pangyi-ru-210k-v2.sqlite"
         private const val ZH_RU_FILE = "pangyi-zh-ru-v2.sqlite"
+
+        private val RAW_MARKUP_REGEX = Regex("""#::?(\d+\))""")
+        private val POS_PREFIX_REGEX = Regex(
+            """^(名词|动词|形容词|副词|感叹词|代词|介词|连词|数词|前置词|助词|短形|形|名|动|副)(\s*[·•・]\s*|\s+)"""
+        )
+        private val SEGMENT_SPLIT_REGEX = Regex("""[;；,，、。!！?？/\n]+""")
+        private val PAREN_STRIP_REGEX = Regex("""[（(][^）)]*[）)]""")
+
+        /**
+         * Cleans raw legacy dictionary markers such as `#:2)` or `#::2)` into clean readable text.
+         */
+        fun cleanGloss(raw: String): String {
+            return raw
+                .replace(RAW_MARKUP_REGEX, " $1 ")
+                .replace("#::", " ")
+                .replace("#:", " ")
+                .replace(Regex("""\s{2,}"""), " ")
+                .trim()
+        }
+
+        /**
+         * Scores and ranks Chinese-to-Russian search candidates so exact & standalone gloss matches
+         * (e.g. `приве́т` / `здра́вствуй` for "你好") ALWAYS rank above buried example-sentence hits
+         * (e.g. `вдуматься` containing "你好好想一想").
+         */
+        fun rankChineseCandidates(query: String, candidates: List<Lexeme>): List<Lexeme> {
+            val q = query.trim().lowercase()
+            if (q.isEmpty() || candidates.isEmpty()) return candidates
+
+            fun stripPosAndParens(gloss: String): String {
+                var s = cleanGloss(gloss).lowercase()
+                repeat(2) {
+                    s = s.replace(POS_PREFIX_REGEX, "").trim()
+                }
+                return s
+            }
+
+            fun score(lexeme: Lexeme): Int {
+                val cleaned = stripPosAndParens(lexeme.gloss)
+                val beforeExample = cleaned.substringBefore("~").trim()
+                val withoutParens = beforeExample.replace(PAREN_STRIP_REGEX, "").trim()
+
+                // 1. Exact full gloss match (e.g. "你好")
+                if (withoutParens == q || beforeExample == q) return 1000
+
+                // 2. Exact standalone sense segment match (e.g. "你好; 再见" or "嗨！你好！")
+                val segments = beforeExample.split(SEGMENT_SPLIT_REGEX)
+                    .map { it.replace(PAREN_STRIP_REGEX, "").trim() }
+                    .filter { it.isNotEmpty() }
+
+                val exactSegIdx = segments.indexOfFirst { it == q }
+                if (exactSegIdx == 0) return 920
+                if (exactSegIdx > 0) return 840 - exactSegIdx.coerceAtMost(6) * 10
+
+                // 3. First sense segment starts with q (e.g. "你好吗")
+                val prefixSegIdx = segments.indexOfFirst { it.startsWith(q) }
+                if (prefixSegIdx == 0) return 720
+                if (prefixSegIdx > 0) return 640
+
+                // 4. Contained in primary gloss (before `~` examples) vs only inside example sentence
+                val idxPrimary = beforeExample.indexOf(q)
+                if (idxPrimary >= 0) {
+                    val afterIdx = idxPrimary + q.length
+                    val nextChar = beforeExample.getOrNull(afterIdx)
+                    // Penalize accidental cross-word overlap like "你好好想一想"
+                    val isCjkGlue = nextChar != null && Character.UnicodeScript.of(nextChar.code) == Character.UnicodeScript.HAN
+                    return if (isCjkGlue) 380 else 520
+                }
+
+                // 5. Only appears inside an example sentence after `~`
+                return 120
+            }
+
+            return candidates.sortedWith(
+                compareByDescending<Lexeme> { score(it) }
+                    .thenBy { cleanGloss(it.gloss).length }
+                    .thenBy { it.lemma.length }
+                    .thenByDescending { if (it.stress.contains('\u0301')) 1 else 0 }
+            )
+        }
     }
 
     suspend fun initialize(): LexiconStatus = withContext(Dispatchers.IO) {
@@ -67,19 +147,19 @@ class SQLiteLexiconStore(
         if (!initialized) initialize()
 
         val isRussian = RussianTextProcessor.containsCyrillic(trimmed)
-        val results = mutableListOf<Lexeme>()
-        val seenIds = HashSet<String>()
-
-        fun appendAll(items: List<Lexeme>) {
-            for (item in items) {
-                if (seenIds.add(item.id)) {
-                    results.add(item)
-                    if (results.size >= maxResults) break
-                }
-            }
-        }
 
         if (isRussian) {
+            val results = mutableListOf<Lexeme>()
+            val seenIds = HashSet<String>()
+            fun appendAll(items: List<Lexeme>) {
+                for (item in items) {
+                    if (seenIds.add(item.id)) {
+                        results.add(item)
+                        if (results.size >= maxResults) break
+                    }
+                }
+            }
+
             val key = RussianTextProcessor.normalizedSearchKey(trimmed)
             ruZhDb?.let { db ->
                 appendAll(
@@ -113,61 +193,95 @@ class SQLiteLexiconStore(
                     )
                 }
             }
+
+            if (results.size < maxResults) {
+                val fallbackMatches = coreFallback()
+                    .asSequence()
+                    .filter { entry ->
+                        val normLemma = RussianTextProcessor.normalizedSearchKey(entry.lemma)
+                        normLemma == key || normLemma.startsWith(key)
+                    }
+                    .take(maxResults - results.size)
+                    .map { entry ->
+                        Lexeme(
+                            id = entry.id,
+                            lemma = entry.lemma,
+                            stress = entry.stress.ifBlank { entry.lemma },
+                            gloss = cleanGloss(entry.gloss),
+                            source = "核心内置词库"
+                        )
+                    }
+                    .toList()
+                appendAll(fallbackMatches)
+            }
+            return@withContext results
         } else {
-            val zhPattern = "%${trimmed.lowercase()}%"
+            // Chinese query: collect a generous candidate pool, then rank exact/standalone glosses first
+            val poolLimit = (maxResults * 6).coerceAtLeast(150)
+            val lower = trimmed.lowercase()
+            val zhPattern = "%$lower%"
+            val candidatePool = mutableListOf<Lexeme>()
+            val seenLemmas = HashSet<String>()
+
+            fun collectUnique(items: List<Lexeme>) {
+                for (item in items) {
+                    val dedupKey = RussianTextProcessor.normalizedSearchKey(item.lemma)
+                    if (seenLemmas.add(dedupKey)) {
+                        candidatePool.add(item)
+                    }
+                }
+            }
+
+            // 1. Exact & prefix matches in ZH->RU SQLite first
             zhRuDb?.let { db ->
-                appendAll(
+                collectUnique(
                     queryEntries(
                         db,
-                        "SELECT id, lemma, stress, gloss, examples_json FROM entries WHERE norm_gloss LIKE ? LIMIT ?",
-                        arrayOf(zhPattern, maxResults.toString()),
+                        "SELECT id, lemma, stress, gloss, examples_json FROM entries WHERE norm_gloss = ? OR norm_gloss LIKE ? LIMIT ?",
+                        arrayOf(lower, "$lower%", poolLimit.toString()),
+                        "9.8万汉俄词库"
+                    )
+                )
+                collectUnique(
+                    queryEntries(
+                        db,
+                        "SELECT id, lemma, stress, gloss, examples_json FROM entries WHERE norm_gloss LIKE ? ORDER BY LENGTH(norm_gloss) ASC LIMIT ?",
+                        arrayOf(zhPattern, poolLimit.toString()),
                         "9.8万汉俄词库"
                     )
                 )
             }
-            if (results.size < maxResults) {
-                ruZhDb?.let { db ->
-                    appendAll(
-                        queryEntries(
-                            db,
-                            "SELECT id, lemma, stress, gloss, examples_json FROM entries WHERE norm_gloss LIKE ? LIMIT ?",
-                            arrayOf(zhPattern, (maxResults - results.size).toString()),
-                            "21万俄汉词库"
-                        )
-                    )
-                }
-            }
-        }
 
-        // Instant fallback to bundled 4,500 core-lexicon.json entries
-        if (results.size < maxResults) {
-            val key = RussianTextProcessor.normalizedSearchKey(trimmed)
-            val lower = trimmed.lowercase()
-            val fallbackMatches = coreFallback()
+            // 2. Also pull short-gloss matches from RU->ZH SQLite
+            ruZhDb?.let { db ->
+                collectUnique(
+                    queryEntries(
+                        db,
+                        "SELECT id, lemma, stress, gloss, examples_json FROM entries WHERE norm_gloss LIKE ? ORDER BY LENGTH(norm_gloss) ASC LIMIT ?",
+                        arrayOf(zhPattern, (poolLimit / 2).toString()),
+                        "21万俄汉词库"
+                    )
+                )
+            }
+
+            // 3. Include bundled core-lexicon matches
+            val coreMatches = coreFallback()
                 .asSequence()
-                .filter { entry ->
-                    if (isRussian) {
-                        val normLemma = RussianTextProcessor.normalizedSearchKey(entry.lemma)
-                        normLemma == key || normLemma.startsWith(key)
-                    } else {
-                        entry.gloss.lowercase().contains(lower)
-                    }
-                }
-                .take(maxResults - results.size)
+                .filter { it.gloss.lowercase().contains(lower) }
                 .map { entry ->
                     Lexeme(
                         id = entry.id,
                         lemma = entry.lemma,
                         stress = entry.stress.ifBlank { entry.lemma },
-                        gloss = entry.gloss,
+                        gloss = cleanGloss(entry.gloss),
                         source = "核心内置词库"
                     )
                 }
                 .toList()
-            appendAll(fallbackMatches)
-        }
+            collectUnique(coreMatches)
 
-        results
+            return@withContext rankChineseCandidates(trimmed, candidatePool).take(maxResults)
+        }
     }
 
     private fun queryEntries(
@@ -183,7 +297,7 @@ class SQLiteLexiconStore(
                     val id = cursor.getString(0) ?: continue
                     val lemma = cursor.getString(1) ?: ""
                     val stress = cursor.getString(2) ?: lemma
-                    val gloss = cursor.getString(3) ?: ""
+                    val gloss = cleanGloss(cursor.getString(3) ?: "")
                     val examplesRaw = cursor.getString(4)
                     val examples = if (!examplesRaw.isNullOrBlank()) {
                         runCatching { json.decodeFromString<List<LexemeExample>>(examplesRaw) }

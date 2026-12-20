@@ -7,19 +7,21 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -28,12 +30,11 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.pangyi.android.core.AppPreferences
 import app.pangyi.android.core.AppPreferencesRepository
-import app.pangyi.android.core.CloudAccountClient
-import app.pangyi.android.core.CloudScoreCalculator
 import app.pangyi.android.core.OfflineDataRepository
 import app.pangyi.android.core.RussianStressAnnotator
 import app.pangyi.android.core.RussianTtsManager
 import app.pangyi.android.core.SQLiteLexiconStore
+import app.pangyi.android.core.StudyArenaClient
 import app.pangyi.android.ui.account.AccountAndRankingScreen
 import app.pangyi.android.ui.alphabet.AlphabetDetailScreen
 import app.pangyi.android.ui.alphabet.AlphabetHomeScreen
@@ -75,7 +76,6 @@ fun PangyiAppRoot(
 ) {
     val navController = rememberNavController()
     var lexiconStatus by remember { mutableStateOf(lexiconStore.status()) }
-    var lastAutoSyncedScore by remember { mutableIntStateOf(-1) }
     val stressAnnotator = remember(lexiconStore, offlineRepo) {
         RussianStressAnnotator(lexiconStore, offlineRepo)
     }
@@ -84,27 +84,29 @@ fun PangyiAppRoot(
         lexiconStatus = lexiconStore.initialize()
     }
 
-    // Silent background auto-sync of cross-platform leaderboard score when logged in
-    val currentScoreSummary = remember(prefs.savedVocab, prefs.studyHeatmap) {
-        CloudScoreCalculator.compute(prefs)
-    }
-    LaunchedEffect(
-        prefs.isCloudLoggedIn,
-        prefs.cloudAutoSyncEnabled,
-        prefs.cloudApiBaseUrl,
-        currentScoreSummary.score
-    ) {
-        if (prefs.isCloudLoggedIn && prefs.cloudAutoSyncEnabled && currentScoreSummary.score > 0 && currentScoreSummary.score != lastAutoSyncedScore) {
-            delay(2500L)
-            val client = CloudAccountClient(prefs.cloudApiBaseUrl)
-            val res = client.submitLeaderboard(
-                token = prefs.cloudAuthToken,
-                summary = currentScoreSummary,
-                displayName = prefs.cloudDisplayName.ifBlank { prefs.cloudUsername }
-            )
-            res.onSuccess { sub ->
-                lastAutoSyncedScore = currentScoreSummary.score
-                prefsRepo.updateCloudLastRank(sub.rank)
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+    val showBottomBar = TopTab.entries.any { it.route == currentRoute }
+
+    // 1:1 with iOS StudyFocusTracker: accumulate 60s study focus ticks & report `/v1/study/heartbeat`
+    LaunchedEffect(prefs.isCloudLoggedIn, prefs.cloudAuthToken, prefs.cloudApiBaseUrl) {
+        while (true) {
+            delay(60_000L)
+            prefsRepo.addFocusSeconds(60)
+            if (prefs.isCloudLoggedIn) {
+                val activity = when {
+                    currentRoute?.startsWith("dictionary") == true -> "lookup"
+                    currentRoute?.startsWith("wordbooks") == true -> "flashcard"
+                    currentRoute == TopTab.REVIEW.route -> "review"
+                    currentRoute == "listening" -> "listening"
+                    currentRoute == "reading" -> "reading"
+                    currentRoute == "speaking" -> "speaking"
+                    currentRoute == "grammar" || currentRoute == "morphology" -> "grammar"
+                    currentRoute == "exams" -> "exam"
+                    else -> "general"
+                }
+                StudyArenaClient(prefs.cloudApiBaseUrl)
+                    .sendHeartbeat(prefs.cloudAuthToken, 60, activity)
             }
         }
     }
@@ -118,14 +120,14 @@ fun PangyiAppRoot(
         }
     }
 
-    val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = backStackEntry?.destination?.route
-    val showBottomBar = TopTab.entries.any { it.route == currentRoute }
-
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 0.dp
+                ) {
                     TopTab.entries.forEach { tab ->
                         NavigationBarItem(
                             selected = currentRoute == tab.route,
@@ -138,6 +140,13 @@ fun PangyiAppRoot(
                                     }
                                 }
                             },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                indicatorColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            ),
                             icon = { Icon(tab.icon, contentDescription = tab.labelZh) },
                             label = { Text(tab.labelZh) }
                         )
@@ -154,6 +163,7 @@ fun PangyiAppRoot(
             composable(TopTab.HOME.route) {
                 StudyHomeScreen(
                     prefs = prefs,
+                    prefsRepo = prefsRepo,
                     offlineRepo = offlineRepo,
                     lexiconStatus = lexiconStatus,
                     tts = tts,
@@ -161,7 +171,12 @@ fun PangyiAppRoot(
                         val encoded = java.net.URLEncoder.encode(query, "UTF-8")
                         navController.navigate("dictionary?q=$encoded")
                     },
+                    onOpenTranslate = { navController.navigate("translate") },
+                    onOpenListening = { navController.navigate("listening") },
+                    onOpenReading = { navController.navigate("reading") },
                     onOpenAlphabet = { navController.navigate("alphabet") },
+                    onOpenWordBooks = { navController.navigate("wordbooks") },
+                    onOpenExams = { navController.navigate("exams") },
                     onOpenLearnTab = { navController.navigate(TopTab.LEARN.route) },
                     onOpenReviewTab = { navController.navigate(TopTab.REVIEW.route) },
                     onOpenAccountRanking = { navController.navigate("account_ranking") }
@@ -170,6 +185,7 @@ fun PangyiAppRoot(
 
             composable(TopTab.LEARN.route) {
                 LearningHubScreen(
+                    prefs = prefs,
                     offlineRepo = offlineRepo,
                     lexiconStatus = lexiconStatus,
                     onOpenAlphabet = { navController.navigate("alphabet") },

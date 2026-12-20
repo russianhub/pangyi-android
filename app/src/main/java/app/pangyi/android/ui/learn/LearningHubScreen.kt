@@ -1,7 +1,9 @@
 package app.pangyi.android.ui.learn
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,17 +19,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,9 +41,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.pangyi.android.core.AppPreferences
+import app.pangyi.android.core.AppThemePreference
 import app.pangyi.android.core.LexiconStatus
 import app.pangyi.android.core.OfflineDataRepository
 import app.pangyi.android.ui.components.pangyiTap
+import app.pangyi.android.ui.theme.PangyiCardBorderDark
+import app.pangyi.android.ui.theme.PangyiCardBorderLight
 
 private data class LearningModuleEntry(
     val title: String,
@@ -53,6 +60,7 @@ private data class LearningModuleEntry(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LearningHubScreen(
+    prefs: AppPreferences,
     offlineRepo: OfflineDataRepository,
     lexiconStatus: LexiconStatus,
     onOpenAlphabet: () -> Unit,
@@ -72,12 +80,18 @@ fun LearningHubScreen(
     var query by remember { mutableStateOf("") }
     var selectedGroup by remember { mutableStateOf("全部") }
     val groups = listOf("全部", "核心词法", "听说读写", "考级与工具")
+    val isDark = when (prefs.theme) {
+        AppThemePreference.SYSTEM -> isSystemInDarkTheme()
+        AppThemePreference.LIGHT -> false
+        AppThemePreference.DARK -> true
+    }
+    val cardBorder = if (isDark) PangyiCardBorderDark else PangyiCardBorderLight
 
     val modules = listOf(
         LearningModuleEntry(
-            title = "云账号 & 双端实时排行榜",
-            subtitle = "与苹果版（🍎 iOS）统一登录 · 积分排名实时互通 · 学习进度云端备份恢复",
-            badge = "双端互通",
+            title = "西伯利亚自习风云榜",
+            subtitle = "双端统一账号 · 铁路 7 站进阶 · 与苹果版实时共享专注排行",
+            badge = "风云榜",
             group = "考级与工具",
             onClick = onOpenAccountRanking
         ),
@@ -90,13 +104,13 @@ fun LearningHubScreen(
         ),
         LearningModuleEntry(
             title = "离线双语专业词典",
-            subtitle = "SQLite FTS5 + 词形反查 · 当前可用 ${lexiconStatus.totalOfflineEntries} 词",
+            subtitle = "SQLite 词形反查 · 当前可用 ${lexiconStatus.totalOfflineEntries} 词",
             badge = "21万+",
             group = "核心词法",
             onClick = onOpenDictionary
         ),
         LearningModuleEntry(
-            title = "智能离线辅译 · 直译 vs 意译对照",
+            title = "智能离线辅译 · 直译 vs 意译",
             subtitle = "红标重音开关 · 复制同步带重音 · 10 组地道意译场景库",
             badge = "直译/意译",
             group = "核心词法",
@@ -104,7 +118,7 @@ fun LearningHubScreen(
         ),
         LearningModuleEntry(
             title = "四模式背词 & 词书中心",
-            subtitle = "${offlineRepo.wordBooks.books.size} 套词书 · 闪卡 / 测验 / 🎧 随身听 / ⌨ 拼写默写",
+            subtitle = "${offlineRepo.wordBooks.books.size} 套词书 · 闪卡 / 测验 / 随身听 / 拼写默写",
             badge = "4 模式",
             group = "核心词法",
             onClick = onOpenWordBooks
@@ -125,14 +139,14 @@ fun LearningHubScreen(
         ),
         LearningModuleEntry(
             title = "离线双语精读 & 俄语时事",
-            subtitle = "${offlineRepo.reading.articles.size} 篇精读 + ${offlineRepo.reading.newsItems.size} 篇时事 · 盲听偷看 · 原汁无重音切换",
+            subtitle = "${offlineRepo.reading.articles.size} 篇精读 + ${offlineRepo.reading.newsItems.size} 篇时事 · 盲听偷看",
             badge = "双语精读",
             group = "听说读写",
             onClick = onOpenReading
         ),
         LearningModuleEntry(
             title = "俄语精听与听写训练",
-            subtitle = "${offlineRepo.listening.dialogues.size} 组对话 · 逐词红绿核对 · 提示词 · ё/й/ь/ъ/щ 快捷键盘",
+            subtitle = "${offlineRepo.listening.dialogues.size} 组对话 · 逐词红绿核对 · ё/й/ь/ъ/щ 快捷键盘",
             badge = "听写纠错",
             group = "听说读写",
             onClick = onOpenListening
@@ -146,7 +160,7 @@ fun LearningHubScreen(
         ),
         LearningModuleEntry(
             title = "高考 / 专四俄语真题专区",
-            subtitle = "${offlineRepo.exams.questions.size} 道真题 · 考场计时/乱序/无重音 · 持久化错题本 · A4 PDF",
+            subtitle = "${offlineRepo.exams.questions.size} 道真题 · 考场计时/乱序 · 错题本 · A4 PDF",
             badge = "A4 PDF",
             group = "考级与工具",
             onClick = onOpenExams
@@ -181,7 +195,7 @@ fun LearningHubScreen(
         ),
         LearningModuleEntry(
             title = "影视对白词 & 分级拓展读物",
-            subtitle = "${offlineRepo.resources.filmWords.size} 个高频影视词 + ${offlineRepo.resources.libraryTexts.size} 篇双语读物（逐段朗读）",
+            subtitle = "${offlineRepo.resources.filmWords.size} 个高频影视词 + ${offlineRepo.resources.libraryTexts.size} 篇双语读物",
             badge = "拓展资源",
             group = "听说读写",
             onClick = { onOpenTools(4) }
@@ -201,8 +215,14 @@ fun LearningHubScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(title = { Text("学习中心 · 16 大核心板块全就绪", fontWeight = FontWeight.Bold) })
+            TopAppBar(
+                title = { Text("学习", fontWeight = FontWeight.Bold) },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            )
         }
     ) { padding ->
         LazyColumn(
@@ -212,12 +232,17 @@ fun LearningHubScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            item { Spacer(Modifier.height(4.dp)) }
             item {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                    ),
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     trailingIcon = {
                         if (query.isNotEmpty()) {
@@ -226,20 +251,22 @@ fun LearningHubScreen(
                             }
                         }
                     },
-                    placeholder = { Text("快速直达任意学习板块（如：排行、PDF、变格、听写…）") },
+                    placeholder = { Text("搜索学习板块（风云榜、PDF、变格、听写…）") },
                     shape = RoundedCornerShape(14.dp)
                 )
             }
             item {
                 Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     groups.forEach { g ->
                         FilterChip(
                             selected = selectedGroup == g,
                             onClick = {
-                                haptic.pangyiTap(true)
+                                haptic.pangyiTap(prefs.hapticsEnabled)
                                 selectedGroup = g
                             },
                             label = { Text(g) }
@@ -248,14 +275,16 @@ fun LearningHubScreen(
                 }
             }
             items(filteredModules) { m ->
-                ElevatedCard(
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
-                            haptic.pangyiTap(true)
+                            haptic.pangyiTap(prefs.hapticsEnabled)
                             m.onClick()
                         },
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, cardBorder)
                 ) {
                     Row(
                         modifier = Modifier
@@ -265,22 +294,28 @@ fun LearningHubScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(m.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = m.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                m.subtitle,
+                                text = m.subtitle,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)
                         ) {
                             Text(
                                 text = m.badge,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
