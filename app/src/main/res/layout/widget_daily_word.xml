@@ -3,22 +3,22 @@
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#B71C1C"
+    android:background="@drawable/widget_pangyi_bg"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:padding="16dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical">
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
         <TextView
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="旁译俄语 · 每日一词"
-            android:textColor="#FFD54F"
+            android:text="旁译俄语 · 今日一词"
+            android:textColor="#E0F4F6"
             android:textSize="12sp"
             android:textStyle="bold" />
 
@@ -26,11 +26,11 @@
             android:id="@+id/widget_next_btn"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="#8E0000"
+            android:background="@drawable/widget_pangyi_pill"
             android:paddingLeft="10dp"
+            android:paddingTop="4dp"
             android:paddingRight="10dp"
-            android:paddingTop="3dp"
-            android:paddingBottom="3dp"
+            android:paddingBottom="4dp"
             android:text="换一词 ›"
             android:textColor="#FFFFFF"
             android:textSize="11sp"
@@ -41,10 +41,10 @@
         android:id="@+id/widget_word"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="8dp"
         android:ellipsize="end"
         android:maxLines="1"
-        android:text="здра́вствуйте"
+        android:text="вдохнове́ние"
         android:textColor="#FFFFFF"
         android:textSize="24sp"
         android:textStyle="bold" />
@@ -53,10 +53,10 @@
         android:id="@+id/widget_gloss"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
+        android:layout_marginTop="4dp"
         android:ellipsize="end"
         android:maxLines="2"
-        android:text="您好 · 点击卡片查词与复习"
-        android:textColor="#FFEBEE"
+        android:text="B1 · 名·中 · 灵感；鼓舞"
+        android:textColor="#F0F8FF"
         android:textSize="13sp" />
 </LinearLayout>

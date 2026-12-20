@@ -41,6 +41,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -94,8 +95,10 @@ fun ToolsAndAssistScreen(
     val tabs = listOf("书写临摹", "花体签名", "词根/同形词", "智能辅学/斯拉夫", "影视与读物")
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
                 title = { Text("俄语工具箱 & 智能辅学", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = {
