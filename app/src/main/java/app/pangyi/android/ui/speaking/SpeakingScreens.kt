@@ -2,6 +2,7 @@ package app.pangyi.android.ui.speaking
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,6 +31,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -40,6 +42,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,24 +51,59 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pangyi.android.core.AppPreferences
+import app.pangyi.android.core.AppPreferencesRepository
+import app.pangyi.android.core.AppThemePreference
+import app.pangyi.android.core.Lexeme
+import app.pangyi.android.core.SQLiteLexiconStore
 import app.pangyi.android.core.RussianTextProcessor
 import app.pangyi.android.core.RussianTtsManager
 import app.pangyi.android.core.SpeakingScenario
 import app.pangyi.android.ui.components.RussianSpeakControls
+import app.pangyi.android.ui.components.InteractiveRussianText
 import app.pangyi.android.ui.components.StressedRussianText
+import app.pangyi.android.ui.dictionary.ProDictionaryDetailSheet
+import app.pangyi.android.ui.theme.PangyiCardBorderDark
+import app.pangyi.android.ui.theme.PangyiCardBorderLight
 import app.pangyi.android.ui.components.pangyiConfirm
 import app.pangyi.android.ui.components.pangyiTap
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SpeakingScreen(
     scenarios: List<SpeakingScenario>,
     prefs: AppPreferences,
+    prefsRepo: AppPreferencesRepository,
+    lexiconStore: SQLiteLexiconStore,
     tts: RussianTtsManager,
     onBack: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val isDark = when (prefs.theme) {
+        AppThemePreference.SYSTEM -> isSystemInDarkTheme()
+        AppThemePreference.LIGHT -> false
+        AppThemePreference.DARK -> true
+    }
+    val cardBorder = if (isDark) PangyiCardBorderDark else PangyiCardBorderLight
+    var tappedLexeme by remember { mutableStateOf<Lexeme?>(null) }
+    val savedLemmas = remember(prefs.savedVocab) { prefs.savedVocab.map { it.lemma }.toSet() }
+
+    fun lookupWord(rawWord: String) {
+        haptic.pangyiTap(prefs.hapticsEnabled)
+        scope.launch {
+            val hits = lexiconStore.search(rawWord, maxResults = 1)
+            tappedLexeme = hits.firstOrNull() ?: Lexeme(
+                id = "speaking_$rawWord",
+                lemma = rawWord,
+                stress = rawWord,
+                gloss = "暂未在离线词库中找到该变形的独立词条，可点击下方朗读或前往离线词典检索原形。",
+                source = "口语点词"
+            )
+        }
+    }
     var selected by remember { mutableStateOf<SpeakingScenario?>(null) }
     var playingAll by remember { mutableStateOf(false) }
     var activeTurnIdx by remember { mutableIntStateOf(-1) }
@@ -138,7 +176,9 @@ fun SpeakingScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 itemsIndexed(scenarios, key = { _, it -> it.id }) { _, scn ->
-                    ElevatedCard(
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, cardBorder),
                         modifier = Modifier.fillMaxWidth().clickable {
                             haptic.pangyiTap(prefs.hapticsEnabled)
                             selected = scn
@@ -219,11 +259,11 @@ fun SpeakingScreen(
                         RussianTextProcessor.stripStress(turn.partnerRu.ifBlank { turn.partnerStressedRu })
                     }
 
-                    Card(
+                    Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
-                        elevation = CardDefaults.elevatedCardElevation(),
-                        border = if (isPlayingThis) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
+                        color = MaterialTheme.colorScheme.surface,
+                        border = if (isPlayingThis) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else BorderStroke(1.dp, cardBorder)
                     ) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
@@ -245,9 +285,10 @@ fun SpeakingScreen(
                                     )
                                 }
                             }
-                            StressedRussianText(
+                            InteractiveRussianText(
                                 text = partnerDisplay,
                                 prefs = prefs,
+                                onWordTap = ::lookupWord,
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                             )
                             if (!hideChinese || chosenId != null) {
@@ -315,5 +356,20 @@ fun SpeakingScreen(
                 }
             }
         }
+    }
+
+    tappedLexeme?.let { lex ->
+        ProDictionaryDetailSheet(
+            lexeme = lex,
+            prefs = prefs,
+            isSaved = lex.lemma in savedLemmas,
+            tts = tts,
+            onToggleSave = {
+                scope.launch {
+                    prefsRepo.toggleSaveVocab(lex, LocalDate.now().toEpochDay())
+                }
+            },
+            onDismiss = { tappedLexeme = null }
+        )
     }
 }

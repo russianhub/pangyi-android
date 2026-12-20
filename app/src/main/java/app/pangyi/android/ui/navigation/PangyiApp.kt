@@ -367,6 +367,8 @@ fun PangyiAppRoot(
                 ListeningScreen(
                     dialogues = offlineRepo.listening.dialogues,
                     prefs = prefs,
+                    prefsRepo = prefsRepo,
+                    lexiconStore = lexiconStore,
                     tts = tts,
                     onBack = { navController.popBackStack() }
                 )
@@ -376,6 +378,8 @@ fun PangyiAppRoot(
                 SpeakingScreen(
                     scenarios = offlineRepo.speaking.scenarios,
                     prefs = prefs,
+                    prefsRepo = prefsRepo,
+                    lexiconStore = lexiconStore,
                     tts = tts,
                     onBack = { navController.popBackStack() }
                 )

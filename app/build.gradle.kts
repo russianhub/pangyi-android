@@ -13,8 +13,8 @@ android {
         applicationId = "app.pangyi.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 24
-        versionName = "3.6.0-ios-interactive-reading"
+        versionCode = 25
+        versionName = "3.7.0-ios-listening-speaking-lookup"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

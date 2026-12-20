@@ -1,7 +1,9 @@
 package app.pangyi.android.ui.listening
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -49,6 +51,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,24 +60,61 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pangyi.android.core.AppPreferences
+import app.pangyi.android.core.AppPreferencesRepository
+import app.pangyi.android.core.AppThemePreference
+import app.pangyi.android.core.Lexeme
+import app.pangyi.android.core.SQLiteLexiconStore
 import app.pangyi.android.core.ListeningDialogue
 import app.pangyi.android.core.RussianTextProcessor
 import app.pangyi.android.core.RussianTtsManager
 import app.pangyi.android.ui.components.RussianSpeakControls
+import app.pangyi.android.ui.components.InteractiveRussianText
 import app.pangyi.android.ui.components.StressedRussianText
+import app.pangyi.android.ui.dictionary.ProDictionaryDetailSheet
+import app.pangyi.android.ui.theme.PangyiCardBorderDark
+import app.pangyi.android.ui.theme.PangyiCardBorderLight
 import app.pangyi.android.ui.components.pangyiConfirm
 import app.pangyi.android.ui.components.pangyiTap
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ListeningScreen(
     dialogues: List<ListeningDialogue>,
     prefs: AppPreferences,
+    prefsRepo: AppPreferencesRepository,
+    lexiconStore: SQLiteLexiconStore,
     tts: RussianTtsManager,
     onBack: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val isDark = when (prefs.theme) {
+        AppThemePreference.SYSTEM -> isSystemInDarkTheme()
+        AppThemePreference.LIGHT -> false
+        AppThemePreference.DARK -> true
+    }
+    val cardBorder = if (isDark) PangyiCardBorderDark else PangyiCardBorderLight
+    var tappedLexeme by remember { mutableStateOf<Lexeme?>(null) }
+    val savedLemmas = remember(prefs.savedVocab) { prefs.savedVocab.map { it.lemma }.toSet() }
+
+    fun lookupWord(rawWord: String) {
+        val clean = RussianTextProcessor.stripStress(rawWord).trim('«', '»', '"', ',', '.', '!', '?', ';', ':', '—', '(', ')')
+        if (clean.isBlank()) return
+        haptic.pangyiTap(prefs.hapticsEnabled)
+        scope.launch {
+            val hits = lexiconStore.search(clean, maxResults = 1)
+            tappedLexeme = hits.firstOrNull() ?: Lexeme(
+                id = "listening_$clean",
+                lemma = clean,
+                stress = clean,
+                gloss = "暂未在离线词库中找到该变形的独立词条，可点击下方朗读或前往离线词典检索原形。",
+                source = "听力点词"
+            )
+        }
+    }
     var selected by remember { mutableStateOf<ListeningDialogue?>(null) }
     var lineIdx by remember { mutableIntStateOf(0) }
     var dictationInput by remember { mutableStateOf("") }
@@ -145,7 +185,9 @@ fun ListeningScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(dialogues, key = { it.id }) { dlg ->
-                    ElevatedCard(
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, cardBorder),
                         modifier = Modifier.fillMaxWidth().clickable {
                             haptic.pangyiTap(prefs.hapticsEnabled)
                             selected = dlg
@@ -213,7 +255,7 @@ fun ListeningScreen(
                     modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(4.dp))
                 )
 
-                ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+                Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, cardBorder)) {
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("先盲听原句，再在下方听写俄语：", style = MaterialTheme.typography.bodyMedium)
                         RussianSpeakControls(
@@ -330,9 +372,10 @@ fun ListeningScreen(
                         RussianTextProcessor.stripStress(line.ruText.ifBlank { line.stressedRu })
                     }
 
-                    Card(
+                    Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, cardBorder),
                         shape = RoundedCornerShape(16.dp)
                     ) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -356,15 +399,16 @@ fun ListeningScreen(
                                     label = { Text(if (showStress) "红标重音" else "原汁无重音") }
                                 )
                             }
-                            StressedRussianText(
+                            InteractiveRussianText(
                                 text = displayRu,
                                 prefs = prefs,
+                                onWordTap = ::lookupWord,
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                             )
                             Text(line.zhText, style = MaterialTheme.typography.bodyMedium)
 
                             if (expectedRawWords.isNotEmpty()) {
-                                Text("逐词核对：", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("逐词核对（点击任意词条可查词收藏）：", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -373,6 +417,7 @@ fun ListeningScreen(
                                         val cleanW = RussianTextProcessor.normalizedSearchKey(w).filter { it.isLetter() }
                                         val hit = cleanW.isNotBlank() && cleanW in actualWordsSet
                                         Surface(
+                                            modifier = Modifier.clickable { lookupWord(w) },
                                             shape = RoundedCornerShape(8.dp),
                                             color = if (hit) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer
                                         ) {
@@ -392,5 +437,20 @@ fun ListeningScreen(
                 }
             }
         }
+    }
+
+    tappedLexeme?.let { lex ->
+        ProDictionaryDetailSheet(
+            lexeme = lex,
+            prefs = prefs,
+            isSaved = lex.lemma in savedLemmas,
+            tts = tts,
+            onToggleSave = {
+                scope.launch {
+                    prefsRepo.toggleSaveVocab(lex, LocalDate.now().toEpochDay())
+                }
+            },
+            onDismiss = { tappedLexeme = null }
+        )
     }
 }
