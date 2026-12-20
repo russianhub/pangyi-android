@@ -1,5 +1,6 @@
 package app.pangyi.android.core
 
+import java.net.HttpURLConnection
 import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.Mac
@@ -122,6 +123,15 @@ object PangyiRequestSigner {
             HEADER_NONCE to nonce,
             HEADER_SIGNATURE to signature
         )
+    }
+
+    fun sign(conn: HttpURLConnection, bodyBytes: ByteArray = ByteArray(0)) {
+        val rawBody = String(bodyBytes, Charsets.UTF_8)
+        val pathname = conn.url?.path?.ifBlank { "/" } ?: "/"
+        val method = conn.requestMethod ?: "POST"
+        for ((k, v) in signHeaders(method = method, pathOrUrl = pathname, rawBody = rawBody)) {
+            conn.setRequestProperty(k, v)
+        }
     }
 
     private fun bytesToHex(bytes: ByteArray): String {

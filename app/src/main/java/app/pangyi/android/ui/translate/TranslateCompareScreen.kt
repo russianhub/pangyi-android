@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.pangyi.android.core.AppPreferences
+import app.pangyi.android.core.CloudAccountClient
 import app.pangyi.android.core.ExportUtils
 import app.pangyi.android.core.Lexeme
 import app.pangyi.android.core.RussianStressAnnotator
@@ -167,6 +168,10 @@ fun TranslateCompareScreen(
     var annotatedResult by remember { mutableStateOf("") }
     var tokenMatches by remember { mutableStateOf<List<Pair<String, Lexeme?>>>(emptyList()) }
     var selectedScene by remember { mutableStateOf("全部") }
+    var onlineTranslation by remember { mutableStateOf("") }
+    var onlineStatus by remember { mutableStateOf<String?>(null) }
+    var onlineBusy by remember { mutableStateOf(false) }
+    val cloudClient = remember(prefs.cloudApiBaseUrl) { CloudAccountClient(prefs.cloudApiBaseUrl) }
 
     val quickSamples = remember {
         listOf(
@@ -284,6 +289,55 @@ fun TranslateCompareScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("离线标红重音并逐词解析")
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        val clean = inputText.trim()
+                        if (clean.isEmpty()) return@OutlinedButton
+                        haptic.pangyiTap(prefs.hapticsEnabled)
+                        scope.launch {
+                            onlineBusy = true
+                            onlineStatus = null
+                            val hasCyrillic = clean.any { it in '\u0400'..'\u04FF' }
+                            val src = if (hasCyrillic) "ru" else "zh-Hans"
+                            val dst = if (hasCyrillic) "zh-Hans" else "ru"
+                            val res = cloudClient.translateOnline(clean, src, dst)
+                            res.onSuccess { resp ->
+                                onlineTranslation = resp.translation
+                                onlineStatus = "在线翻译完成（PY-HMAC-V1）"
+                                haptic.pangyiConfirm(prefs.hapticsEnabled)
+                            }.onFailure { err ->
+                                onlineStatus = err.message ?: "在线翻译暂不可用，可使用上方离线拆解。"
+                            }
+                            onlineBusy = false
+                        }
+                    },
+                    enabled = !onlineBusy && inputText.trim().isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (onlineBusy) "在线翻译中…" else "在线神经翻译（/v1/translate · 限额保护）")
+                }
+
+                if (onlineTranslation.isNotBlank() || !onlineStatus.isNullOrBlank()) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (onlineTranslation.isNotBlank()) {
+                                Text("在线翻译结果", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                Text(onlineTranslation, style = MaterialTheme.typography.bodyLarge)
+                            }
+                            if (!onlineStatus.isNullOrBlank()) {
+                                Text(onlineStatus!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
                 }
 
                 if (annotatedResult.isNotBlank()) {

@@ -74,7 +74,13 @@ import app.pangyi.android.core.ExportUtils
 import app.pangyi.android.core.PangyiAvatar
 import app.pangyi.android.core.PangyiRussianMottos
 import app.pangyi.android.core.PangyiStudyGoal
+import androidx.compose.material3.Switch
+import app.pangyi.android.core.CloudAccountClient
+import app.pangyi.android.core.CloudScoreCalculator
+import app.pangyi.android.core.CloudSyncConflictException
+import app.pangyi.android.core.CrossPlatformSyncBridge
 import app.pangyi.android.core.StudyArenaClient
+import java.util.UUID
 import app.pangyi.android.core.StudyArenaFallbackBuilder
 import app.pangyi.android.core.StudyCheerType
 import app.pangyi.android.core.TransSiberianStation
@@ -108,6 +114,9 @@ fun AccountAndRankingScreen(
     }
     val cardBorder = if (isDark) PangyiCardBorderDark else PangyiCardBorderLight
     val client = remember(prefs.cloudApiBaseUrl) { StudyArenaClient(prefs.cloudApiBaseUrl) }
+    val cloudClient = remember(prefs.cloudApiBaseUrl) { CloudAccountClient(prefs.cloudApiBaseUrl) }
+    var syncBusy by remember { mutableStateOf(false) }
+    var syncStatusText by remember { mutableStateOf<String?>(null) }
 
     var selectedScope by remember { mutableStateOf(ArenaLeaderboardScope.TODAY) }
     var selectedGoal by remember { mutableStateOf(PangyiStudyGoal.ALL) }
@@ -386,8 +395,13 @@ fun AccountAndRankingScreen(
                                 }
                                 OutlinedButton(onClick = {
                                     scope.launch {
+                                        val tok = prefs.cloudAuthToken
+                                        if (tok.isNotBlank()) {
+                                            client.logout(tok)
+                                            cloudClient.logout(tok)
+                                        }
                                         prefsRepo.clearCloudSession()
-                                        Toast.makeText(context, "已退出云账号", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, "已安全退出云账号", Toast.LENGTH_SHORT).show()
                                     }
                                 }) {
                                     Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -548,7 +562,8 @@ fun AccountAndRankingScreen(
                                                     displayName = resp.user.displayName.ifBlank { displayName.ifBlank { username.trim() } },
                                                     avatarId = resp.user.avatarId,
                                                     studyGoal = resp.user.studyGoal,
-                                                    mottoRu = resp.user.mottoRu
+                                                    mottoRu = resp.user.mottoRu,
+                                                    userId = resp.user.id
                                                 )
                                                 password = ""
                                                 showAuthPanel = false
@@ -557,9 +572,8 @@ fun AccountAndRankingScreen(
                                             } else {
                                                 authHint = resp.message ?: "请检查用户名和密码"
                                             }
-                                        }.onFailure {
-                                            // Friendly message instead of raw HTTP 404/405
-                                            authHint = "云端风云榜服务正在同步升级中，当前已自动启用本地西伯利亚伴学榜，记录的专注学时将在云端就绪后自动同步。"
+                                        }.onFailure { err ->
+                                            authHint = err.message ?: "无法连接云端服务，当前已自动启用本地西伯利亚伴学榜。"
                                         }
                                     }
                                 },
@@ -577,6 +591,264 @@ fun AccountAndRankingScreen(
                                     Text(if (isRegisterMode) "注册并加入西伯利亚风云榜" else "登录旁译账号")
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            // MARK: - Cross-Platform Cloud Sync v2 Card (iOS <-> Android, Explicit Authorization)
+            if (prefs.isCloudLoggedIn) {
+                val switchedAccount = prefs.cloudLastSyncedUserId.isNotBlank() &&
+                    prefs.cloudUserId.isNotBlank() &&
+                    prefs.cloudLastSyncedUserId != prefs.cloudUserId
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, cardBorder)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "双端云同步（iOS ↔ Android · 协议 v2）",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (prefs.cloudLastSyncAt.isNotBlank()) {
+                                        "上次同步：${prefs.cloudLastSyncAt.take(19).replace('T', ' ')} · rev #${prefs.cloudSyncRevision}"
+                                    } else {
+                                        "支持生词本、复习进度、词书、错题成绩、阅读笔记与打卡跨端互通"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = prefs.cloudSyncAuthorized,
+                                onCheckedChange = { granted ->
+                                    haptic.pangyiTap(prefs.hapticsEnabled)
+                                    scope.launch {
+                                        prefsRepo.updateCloudSyncAuthorized(granted)
+                                        syncStatusText = if (granted) {
+                                            "已授权跨端云同步，点击下方按钮立即执行双向同步。"
+                                        } else {
+                                            "已暂停云同步，数据仅保存在本机。"
+                                        }
+                                    }
+                                }
+                            )
+                        }
+
+                        if (switchedAccount) {
+                            Text(
+                                text = "检测到切换了云账号：建议先「仅拉取合并」拉取当前账号的云端数据，避免旧账号本地记录覆盖新账号。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+
+                        if (prefs.cloudSyncAuthorized) {
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        syncBusy = true
+                                        syncStatusText = "正在拉取云端快照并执行 v2 增量合并…"
+                                        val token = prefs.cloudAuthToken
+                                        var workingPrefs = prefs
+                                        var baseRev = prefs.cloudSyncRevision
+
+                                        val pullRes = cloudClient.pullSyncSnapshot(token)
+                                        pullRes.onSuccess { pulled ->
+                                            if (pulled.found && !pulled.payloadJson.isNullOrBlank()) {
+                                                val merged = prefsRepo.mergeCloudSnapshotJson(
+                                                    rawJson = pulled.payloadJson,
+                                                    currentPrefs = workingPrefs,
+                                                    remoteRevision = pulled.revision,
+                                                    syncedAtISO = pulled.updatedAt
+                                                )
+                                                merged.onSuccess { out ->
+                                                    baseRev = pulled.revision
+                                                    workingPrefs = workingPrefs.copy(
+                                                        savedVocab = out.mergedVocab,
+                                                        studyHeatmap = out.mergedHeatmap,
+                                                        recentSearches = out.mergedRecentSearches,
+                                                        examWrongIds = out.mergedExamWrongIds,
+                                                        favoriteSentences = out.mergedSentences,
+                                                        wordbookProgress = out.mergedWordbookProgress,
+                                                        examScores = out.mergedExamScores,
+                                                        readingProgress = out.mergedReadingProgress,
+                                                        readingNotes = out.mergedReadingNotes,
+                                                        focusTotalSeconds = out.mergedFocusTotalSeconds,
+                                                        unlockedAchievements = out.mergedAchievements,
+                                                        syncTombstones = out.mergedTombstones
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        val payloadJson = CrossPlatformSyncBridge.encodeV2(workingPrefs)
+                                        val idemKey = UUID.randomUUID().toString()
+                                        var pushRes = cloudClient.pushSyncSnapshot(
+                                            token = token,
+                                            payloadJson = payloadJson,
+                                            schemaVersion = 2,
+                                            baseRevision = baseRev,
+                                            idempotencyKey = idemKey
+                                        )
+
+                                        // Automatic 1x conflict merge & retry on HTTP 409 sync_conflict
+                                        val err = pushRes.exceptionOrNull()
+                                        if (err is CloudSyncConflictException && !err.conflict.payloadJson.isNullOrBlank()) {
+                                            val reMerged = prefsRepo.mergeCloudSnapshotJson(
+                                                rawJson = err.conflict.payloadJson,
+                                                currentPrefs = workingPrefs,
+                                                remoteRevision = err.conflict.serverRevision,
+                                                syncedAtISO = err.conflict.updatedAt
+                                            )
+                                            if (reMerged.isSuccess) {
+                                                val out = reMerged.getOrThrow()
+                                                val retryPrefs = workingPrefs.copy(
+                                                    savedVocab = out.mergedVocab,
+                                                    studyHeatmap = out.mergedHeatmap,
+                                                    recentSearches = out.mergedRecentSearches,
+                                                    examWrongIds = out.mergedExamWrongIds,
+                                                    favoriteSentences = out.mergedSentences,
+                                                    wordbookProgress = out.mergedWordbookProgress,
+                                                    examScores = out.mergedExamScores,
+                                                    readingProgress = out.mergedReadingProgress,
+                                                    readingNotes = out.mergedReadingNotes,
+                                                    focusTotalSeconds = out.mergedFocusTotalSeconds,
+                                                    unlockedAchievements = out.mergedAchievements,
+                                                    syncTombstones = out.mergedTombstones
+                                                )
+                                                pushRes = cloudClient.pushSyncSnapshot(
+                                                    token = token,
+                                                    payloadJson = CrossPlatformSyncBridge.encodeV2(retryPrefs),
+                                                    schemaVersion = 2,
+                                                    baseRevision = err.conflict.serverRevision,
+                                                    idempotencyKey = UUID.randomUUID().toString()
+                                                )
+                                            }
+                                        }
+
+                                        pushRes.onSuccess { pushed ->
+                                            prefsRepo.recordCloudSyncState(
+                                                revision = pushed.revision,
+                                                syncedAtISO = pushed.updatedAt,
+                                                userId = prefs.cloudUserId.ifBlank { prefs.cloudUsername }
+                                            )
+                                            val summary = CloudScoreCalculator.compute(workingPrefs)
+                                            cloudClient.submitLeaderboard(
+                                                token = token,
+                                                summary = summary,
+                                                displayName = prefs.cloudDisplayName.ifBlank { prefs.cloudUsername }
+                                            )
+                                            haptic.pangyiConfirm(prefs.hapticsEnabled)
+                                            syncStatusText = "双向同步成功（rev #${pushed.revision}，已与 iOS 端互通）"
+                                        }.onFailure { pushErr ->
+                                            syncStatusText = "同步未完成：${pushErr.message}"
+                                        }
+                                        syncBusy = false
+                                    }
+                                },
+                                enabled = !syncBusy,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(if (syncBusy) "同步中…" else "一键智能双向同步（iOS ↔ Android）")
+                            }
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        scope.launch {
+                                            syncBusy = true
+                                            val res = cloudClient.pullSyncSnapshot(prefs.cloudAuthToken)
+                                            res.onSuccess { pulled ->
+                                                if (!pulled.found || pulled.payloadJson.isNullOrBlank()) {
+                                                    syncStatusText = "云端暂无该账号的同步快照。"
+                                                } else {
+                                                    val merged = prefsRepo.mergeCloudSnapshotJson(
+                                                        rawJson = pulled.payloadJson,
+                                                        currentPrefs = prefs,
+                                                        remoteRevision = pulled.revision,
+                                                        syncedAtISO = pulled.updatedAt
+                                                    )
+                                                    merged.onSuccess { out ->
+                                                        haptic.pangyiConfirm(prefs.hapticsEnabled)
+                                                        syncStatusText = "拉取合并完成（${out.detectedFormat}）：+${out.addedVocabCount} 生词，+${out.addedCheckInDays} 打卡日，删除同步 ${out.deletedVocabCount} 条"
+                                                    }.onFailure { e ->
+                                                        syncStatusText = "快照解析失败：${e.message}"
+                                                    }
+                                                }
+                                            }.onFailure { e ->
+                                                syncStatusText = "拉取失败：${e.message}"
+                                            }
+                                            syncBusy = false
+                                        }
+                                    },
+                                    enabled = !syncBusy,
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Text("仅拉取合并")
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        scope.launch {
+                                            syncBusy = true
+                                            val payload = CrossPlatformSyncBridge.encodeV2(prefs)
+                                            val res = cloudClient.pushSyncSnapshot(
+                                                token = prefs.cloudAuthToken,
+                                                payloadJson = payload,
+                                                schemaVersion = 2,
+                                                baseRevision = if (switchedAccount) null else prefs.cloudSyncRevision
+                                            )
+                                            res.onSuccess { pushed ->
+                                                prefsRepo.recordCloudSyncState(
+                                                    revision = pushed.revision,
+                                                    syncedAtISO = pushed.updatedAt,
+                                                    userId = prefs.cloudUserId.ifBlank { prefs.cloudUsername }
+                                                )
+                                                haptic.pangyiConfirm(prefs.hapticsEnabled)
+                                                syncStatusText = "上传成功（rev #${pushed.revision}）"
+                                            }.onFailure { e ->
+                                                syncStatusText = "上传失败：${e.message}"
+                                            }
+                                            syncBusy = false
+                                        }
+                                    },
+                                    enabled = !syncBusy,
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Text("仅上传备份")
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = "打开右上角开关以明确授权将本机学习记录加密同步到旁译云端。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        if (!syncStatusText.isNullOrBlank()) {
+                            Text(
+                                text = syncStatusText!!,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                     }
                 }
