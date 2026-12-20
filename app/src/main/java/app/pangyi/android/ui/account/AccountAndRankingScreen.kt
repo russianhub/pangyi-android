@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
@@ -476,18 +477,51 @@ fun AccountAndRankingScreen(
                                 scope.launch {
                                     isBusy = true
                                     statusBanner = null
-                                    val res = client.submitLeaderboard(
-                                        token = prefs.cloudAuthToken,
-                                        summary = localSummary,
-                                        displayName = prefs.cloudDisplayName.ifBlank { prefs.cloudUsername }
-                                    )
-                                    res.onSuccess { sub ->
+                                    val display = prefs.cloudDisplayName.ifBlank { prefs.cloudUsername }
+                                    var addedVocab = 0
+                                    var addedDays = 0
+                                    var effectivePrefs = prefs
+
+                                    // Step 1: Pull & losslessly merge remote (iOS or Android) snapshot if present
+                                    val pullRes = client.pullSyncSnapshot(prefs.cloudAuthToken)
+                                    val pull = pullRes.getOrNull()
+                                    if (pullRes.isFailure) {
+                                        statusBanner = pullRes.exceptionOrNull()?.message ?: "智能双向同步失败：无法连接云端"
+                                        isErrorBanner = true
+                                        isBusy = false
+                                        return@launch
+                                    }
+                                    if (pull != null && pull.found && !pull.payloadJson.isNullOrBlank()) {
+                                        val mergeRes = prefsRepo.mergeCloudSnapshotJson(pull.payloadJson, prefs)
+                                        mergeRes.onSuccess { outcome ->
+                                            addedVocab = outcome.addedVocabCount
+                                            addedDays = outcome.addedCheckInDays
+                                            effectivePrefs = prefs.copy(
+                                                savedVocab = outcome.mergedVocab,
+                                                studyHeatmap = outcome.mergedHeatmap,
+                                                recentSearches = outcome.mergedRecentSearches,
+                                                examWrongIds = outcome.mergedExamWrongIds
+                                            )
+                                        }
+                                    }
+
+                                    // Step 2: Push combined superset back to cloud
+                                    val mergedPayloadJson = PangyiBackupCodec.encode(effectivePrefs)
+                                    val pushRes = client.pushSyncSnapshot(prefs.cloudAuthToken, mergedPayloadJson)
+                                    pushRes.onSuccess { push ->
+                                        prefsRepo.updateCloudLastSyncAt(push.updatedAt)
+                                    }
+
+                                    // Step 3: Submit recalculated score to dual-platform leaderboard
+                                    val updatedSummary = CloudScoreCalculator.compute(effectivePrefs)
+                                    val rankRes = client.submitLeaderboard(prefs.cloudAuthToken, updatedSummary, display)
+                                    rankRes.onSuccess { sub ->
                                         haptic.pangyiConfirm(prefs.hapticsEnabled)
-                                        statusBanner = "积分已同步至双端总榜！当前全服第 ${sub.rank} 名（${sub.score} 分）"
+                                        statusBanner = "双向智能同步完成！合并新增 $addedVocab 生词 / $addedDays 天打卡，已回传云端 · 全服第 ${sub.rank} 名（${sub.score} 分）"
                                         isErrorBanner = false
                                         refreshLeaderboard()
                                     }.onFailure { err ->
-                                        statusBanner = err.message ?: "积分上报失败"
+                                        statusBanner = err.message ?: "双向同步部分完成，但积分上报失败"
                                         isErrorBanner = true
                                     }
                                     isBusy = false
@@ -496,9 +530,9 @@ fun AccountAndRankingScreen(
                             enabled = !isBusy,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(Icons.Rounded.EmojiEvents, contentDescription = null)
+                            Icon(Icons.Rounded.Sync, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text("立即上报我的积分到双端榜")
+                            Text("一键智能双向同步（合并 + 备份 + 排行）")
                         }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

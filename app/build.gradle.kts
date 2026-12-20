@@ -13,8 +13,8 @@ android {
         applicationId = "app.pangyi.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "2.3.0-flagship-interop"
+        versionCode = 16
+        versionName = "2.4.0-flagship-smart-sync"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
