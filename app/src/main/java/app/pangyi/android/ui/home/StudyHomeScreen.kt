@@ -368,7 +368,7 @@ fun StudyHomeScreen(
                                     ?: Lexeme(
                                         id = dailyWord.id,
                                         lemma = activeWord,
-                                        stress = if (query.trim().isEmpty()) dailyWord.stressedRussian else activeWord,
+                                        stress = if (query.trim().isEmpty()) dailyWord.russianStressed else activeWord,
                                         gloss = if (query.trim().isEmpty()) dailyWord.meaningZh else ""
                                     )
                                 morphologyTarget = lexiconStore.hydrateForms(baseLex)
