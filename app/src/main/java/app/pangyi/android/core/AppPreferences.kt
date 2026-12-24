@@ -80,13 +80,18 @@ data class AppPreferences(
     val readingProgress: Map<String, SyncReadingProgressV2> = emptyMap(),
     val readingNotes: List<SyncReadingNoteV2> = emptyList(),
     val unlockedAchievements: List<String> = emptyList(),
-    val syncTombstones: SyncTombstonesV2 = SyncTombstonesV2()
+    val syncTombstones: SyncTombstonesV2 = SyncTombstonesV2(),
+    val proEntitlement: ProEntitlementSnapshot = ProEntitlementSnapshot.FREE,
+    val quickLookupToolsJson: String = ""
 ) {
     val usesRussianUi: Boolean
         get() = interfaceLanguage.usesRussian
 
     val isCloudLoggedIn: Boolean
         get() = cloudAuthToken.isNotBlank() && cloudUsername.isNotBlank()
+
+    val isProActive: Boolean
+        get() = proEntitlement.isActive()
 
     val effectiveTodayFocusSeconds: Int
         get() = if (focusTodayEpochDay == LocalDate.now().toEpochDay()) focusTodaySeconds else 0
@@ -187,6 +192,8 @@ class AppPreferencesRepository(private val context: Context) {
         val READING_NOTES = stringPreferencesKey("reading_notes_json")
         val UNLOCKED_ACHIEVEMENTS = stringPreferencesKey("unlocked_achievements_json")
         val SYNC_TOMBSTONES = stringPreferencesKey("sync_tombstones_json")
+        val PRO_ENTITLEMENT = stringPreferencesKey("pro_entitlement_json")
+        val QUICK_LOOKUP_TOOLS = stringPreferencesKey("quick_lookup_tools_json")
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.pangyiDataStore.data.map { prefs ->
@@ -233,6 +240,10 @@ class AppPreferencesRepository(private val context: Context) {
         val tombstones = runCatching {
             prefs[Keys.SYNC_TOMBSTONES]?.let { json.decodeFromString<SyncTombstonesV2>(it) }
         }.getOrNull() ?: SyncTombstonesV2()
+
+        val proEntitlement = runCatching {
+            prefs[Keys.PRO_ENTITLEMENT]?.let { json.decodeFromString<ProEntitlementSnapshot>(it) }
+        }.getOrNull() ?: ProEntitlementSnapshot.FREE
 
         AppPreferences(
             interfaceLanguage = prefs[Keys.INTERFACE_LANGUAGE]?.let {
@@ -283,7 +294,9 @@ class AppPreferencesRepository(private val context: Context) {
             readingProgress = readingProg,
             readingNotes = readingNotes,
             unlockedAchievements = achievements,
-            syncTombstones = tombstones
+            syncTombstones = tombstones,
+            proEntitlement = proEntitlement,
+            quickLookupToolsJson = prefs[Keys.QUICK_LOOKUP_TOOLS] ?: ""
         )
     }
 
@@ -391,6 +404,19 @@ class AppPreferencesRepository(private val context: Context) {
             it[Keys.CLOUD_LAST_SYNC_AT] = ""
             it[Keys.CLOUD_LAST_RANK] = 0
             it[Keys.CLOUD_LEADERBOARD_PUBLIC] = false
+            it[Keys.PRO_ENTITLEMENT] = ""
+        }
+    }
+
+    suspend fun updateProEntitlement(snapshot: ProEntitlementSnapshot) {
+        context.pangyiDataStore.edit {
+            it[Keys.PRO_ENTITLEMENT] = json.encodeToString(snapshot)
+        }
+    }
+
+    suspend fun updateQuickLookupToolsJson(rawJson: String) {
+        context.pangyiDataStore.edit {
+            it[Keys.QUICK_LOOKUP_TOOLS] = rawJson
         }
     }
 

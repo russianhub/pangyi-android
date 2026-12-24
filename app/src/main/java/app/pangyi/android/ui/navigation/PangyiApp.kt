@@ -88,6 +88,14 @@ fun PangyiAppRoot(
         lexiconStatus = lexiconStore.initialize()
     }
 
+    LaunchedEffect(prefs.isCloudLoggedIn, prefs.cloudAuthToken, prefs.cloudApiBaseUrl) {
+        if (prefs.isCloudLoggedIn) {
+            app.pangyi.android.core.CloudAccountClient(prefs.cloudApiBaseUrl)
+                .fetchEntitlement(prefs.cloudAuthToken)
+                .onSuccess { prefsRepo.updateProEntitlement(it) }
+        }
+    }
+
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val showBottomBar = TopTab.entries.any { it.route == currentRoute }
@@ -192,7 +200,8 @@ fun PangyiAppRoot(
                     onOpenExams = { navController.navigate("exams") },
                     onOpenLearnTab = { navController.navigate(TopTab.LEARN.route) },
                     onOpenReviewTab = { navController.navigate(TopTab.REVIEW.route) },
-                    onOpenAccountRanking = { navController.navigate("account_ranking") }
+                    onOpenAccountRanking = { navController.navigate("account_ranking") },
+                    onOpenProMembership = { navController.navigate("pro_membership") }
                 )
             }
 
@@ -231,7 +240,17 @@ fun PangyiAppRoot(
                     prefsRepo = prefsRepo,
                     lexiconStatus = lexiconStatus,
                     tts = tts,
-                    onOpenAccountRanking = { navController.navigate("account_ranking") }
+                    onOpenAccountRanking = { navController.navigate("account_ranking") },
+                    onOpenProMembership = { navController.navigate("pro_membership") }
+                )
+            }
+
+            composable("pro_membership") {
+                app.pangyi.android.ui.commercial.ProMembershipScreen(
+                    prefs = prefs,
+                    prefsRepo = prefsRepo,
+                    onOpenAccountLogin = { navController.navigate("account_ranking") },
+                    onBack = { navController.popBackStack() }
                 )
             }
 

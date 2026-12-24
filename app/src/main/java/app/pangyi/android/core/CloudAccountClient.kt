@@ -267,6 +267,16 @@ object PangyiErrorMapper {
                 if (ru) "Онлайн-перевод временно отключён на сервере; доступен оффлайн-разбор." else "在线翻译当前未开启，已为你保留离线拆解与词典对照。"
             "quota_exceeded" ->
                 if (ru) "Дневной лимит онлайн-запросов исчерпан." else "今日在线额度已达上限，请明天再试，离线功能不受影响。"
+            "user_quota_exceeded" ->
+                if (ru) "Ваш дневной лимит переводов исчерпан. Откройте Pangyi Pro для 100 переводов/день." else "你今日的在线翻译配额已用完，升级旁译 Pro 可立即提升至 100 次/天。"
+            "invalid_redeem_code_format" ->
+                if (ru) "Неверный формат кода (пример: PY-XXXX-XXXX-XXXX)." else "兑换码格式不正确（示例：PY-XXXX-XXXX-XXXX）。"
+            "invalid_redeem_code" ->
+                if (ru) "Код активации не найден." else "兑换码不存在，请核对是否输入有误。"
+            "redeem_code_revoked", "redeem_code_expired" ->
+                if (ru) "Код активации истёк или аннулирован." else "该兑换码已过期或已作废。"
+            "redeem_code_exhausted", "redeem_code_already_used_by_user" ->
+                if (ru) "Этот код уже был использован." else "该兑换码已被使用或达到兑换次数上限。"
             "upstream_translation_timeout" ->
                 if (ru) "Время ожидания перевода истекло. Попробуйте снова." else "在线翻译响应超时，原输入已保留，请重试或使用离线辅译。"
             "upstream_translation_failed", "empty_upstream_translation", "provider_unconfigured" ->
@@ -413,10 +423,26 @@ class CloudAccountClient(
         bearerToken = token
     ) { json.decodeFromString<CloudSyncPullResponse>(it) }
 
+    suspend fun fetchEntitlement(token: String): Result<ProEntitlementSnapshot> = postJson(
+        path = "/v1/billing/entitlement",
+        body = "{}",
+        bearerToken = token
+    ) { json.decodeFromString<ProEntitlementSnapshot>(it) }
+
+    suspend fun redeemProCode(
+        token: String,
+        code: String
+    ): Result<ProRedeemResponse> = postJson(
+        path = "/v1/billing/redeem",
+        body = json.encodeToString(ProRedeemRequest(code = code.trim(), platform = "android")),
+        bearerToken = token
+    ) { json.decodeFromString<ProRedeemResponse>(it) }
+
     suspend fun translateOnline(
         text: String,
         source: String,
-        target: String
+        target: String,
+        bearerToken: String? = null
     ): Result<OnlineTranslateResponse> = postJson(
         path = "/v1/translate",
         body = json.encodeToString(
@@ -426,7 +452,7 @@ class CloudAccountClient(
                 target = target
             )
         ),
-        bearerToken = null,
+        bearerToken = bearerToken?.takeIf { it.isNotBlank() },
         readTimeoutMs = 25_000
     ) { json.decodeFromString<OnlineTranslateResponse>(it) }
 
