@@ -36,16 +36,12 @@ object ExportUtils {
     fun sliceForTier(vocab: List<SavedVocabItem>, isPro: Boolean): List<SavedVocabItem> =
         if (isPro) vocab else vocab.take(FREE_EXPORT_LIMIT)
 
-    fun buildAnkiTsv(vocab: List<SavedVocabItem>, isPro: Boolean = true): String {
-        val slice = sliceForTier(vocab, isPro)
-        val header = listOf("#separator:tab", "#html:false", "#columns:Front\tBack\tTags")
-        val rows = slice.map { item ->
+    fun buildAnkiTsv(vocab: List<SavedVocabItem>, isPro: Boolean = true): String =
+        sliceForTier(vocab, isPro).joinToString("\n") { item ->
             val front = item.stress.ifBlank { item.lemma }.replace("\t", " ").replace("\n", " ").trim()
             val back = item.gloss.replace("\t", " ").replace("\n", " ").trim()
-            "$front\t$back\tpangyi"
+            "$front\t$back"
         }
-        return (header + rows).joinToString("\n") + "\n"
-    }
 
     private fun csvEscape(raw: String): String {
         val clean = raw.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")

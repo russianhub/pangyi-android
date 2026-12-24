@@ -60,11 +60,12 @@ class ProEntitlementTest {
             )
         }
         val freeTsv = app.pangyi.android.core.ExportUtils.buildAnkiTsv(items, isPro = false)
-        assertTrue(freeTsv.contains("#separator:tab"))
+        assertEquals(20, freeTsv.lines().size)
         assertTrue(freeTsv.contains("сло́во19\t"))
         assertFalse(freeTsv.contains("сло́во20\t"))
 
         val proTsv = app.pangyi.android.core.ExportUtils.buildAnkiTsv(items, isPro = true)
+        assertEquals(25, proTsv.lines().size)
         assertTrue(proTsv.contains("сло́во24\t"))
 
         val csv = app.pangyi.android.core.ExportUtils.buildVocabCsv(items.take(2), isPro = true)
