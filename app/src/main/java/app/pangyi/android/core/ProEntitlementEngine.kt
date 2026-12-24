@@ -108,7 +108,7 @@ object ProEntitlementHelper {
             titleZh = "365 天年度卡",
             titleRu = "Pro на 1 год",
             priceZh = "¥68 / 年",
-            subtitleZh = "折合 ¥5.7/月 · 立省 53% · 最受欢迎",
+            subtitleZh = "折合 ¥0.19/天 · 立省 53% · 最受欢迎",
             subtitleRu = "Экономия 53% · самый популярный выбор",
             badgeZh = "最划算 · 省53%",
             badgeRu = "Выгодно −53%",
@@ -193,15 +193,33 @@ object ProEntitlementHelper {
         )
     )
 
+    private val redeemRegex = Regex("""PY[\s\-_]?[A-Z0-9]{4}[\s\-_]?[A-Z0-9]{4}[\s\-_]?[A-Z0-9]{4}""")
+
     fun normalizeRedeemCode(raw: String): String =
         raw.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }
 
     fun formatRedeemCodeInput(raw: String): String {
-        val clean = normalizeRedeemCode(raw).take(14)
+        val source = if (raw.length > 20) extractRedeemCode(raw) else raw
+        val clean = normalizeRedeemCode(source).take(14)
         if (clean.length <= 2) return clean
         val prefix = clean.substring(0, 2)
         val rest = clean.substring(2)
         val chunks = rest.chunked(4)
         return (listOf(prefix) + chunks).joinToString("-")
+    }
+
+    /**
+     * Extracts a `PY-XXXX-XXXX-XXXX` code even when the buyer copies an entire
+     * Taobao/Weidian/WeChat auto-delivery message.
+     */
+    fun extractRedeemCode(raw: String): String {
+        val upper = raw.uppercase()
+        val match = redeemRegex.find(upper)
+        val candidate = match?.value ?: upper
+        val clean = normalizeRedeemCode(candidate).take(14)
+        if (clean.length <= 2) return clean
+        val prefix = clean.substring(0, 2)
+        val rest = clean.substring(2)
+        return (listOf(prefix) + rest.chunked(4)).joinToString("-")
     }
 }
