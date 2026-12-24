@@ -1,6 +1,12 @@
 package app.pangyi.android.ui.settings
 
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
+import app.pangyi.android.BuildConfig
+import app.pangyi.android.core.AppUpdateCheckOutcome
+import app.pangyi.android.core.AppUpdateChecker
+import app.pangyi.android.core.ProLegalLinks
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -109,6 +115,15 @@ fun SettingsScreen(
     var privacyStatusText by remember { mutableStateOf<String?>(null) }
     var privacyErrorText by remember { mutableStateOf<String?>(null) }
     var showPublicConfirmDialog by remember { mutableStateOf(false) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var updateOutcome by remember { mutableStateOf<AppUpdateCheckOutcome?>(null) }
+    var updateError by remember { mutableStateOf<String?>(null) }
+
+    fun openExternalUrl(url: String) {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
+    }
 
     val ttsAvailability by tts.availability.collectAsState()
     val ru = prefs.usesRussianUi
@@ -792,6 +807,169 @@ fun SettingsScreen(
                             ) {
                                 Text("校验并恢复数据")
                             }
+                        }
+                    }
+                }
+            }
+
+            // MARK: - About Pangyi, OTA Update Checker & Official Legal Links
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, cardBorder)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (ru) "О приложении и обновления" else "关于旁译与版本更新",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Text(
+                        text = if (ru) {
+                            "Официальная сборка Pangyi APK · проверка новых версий без ограничений через официальный сайт."
+                        } else {
+                            "旁译俄语官方旗舰版 APK · 支持一键检查官网最新发版与 SHA-256 校验更新。"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    FilledTonalButton(
+                        onClick = {
+                            haptic.pangyiTap(prefs.hapticsEnabled)
+                            scope.launch {
+                                checkingUpdate = true
+                                updateError = null
+                                AppUpdateChecker.checkForUpdate(
+                                    currentVersionCode = BuildConfig.VERSION_CODE,
+                                    currentVersionName = BuildConfig.VERSION_NAME
+                                ).onSuccess { outcome ->
+                                    updateOutcome = outcome
+                                    if (outcome is AppUpdateCheckOutcome.UpToDate) {
+                                        haptic.pangyiConfirm(prefs.hapticsEnabled)
+                                    }
+                                }.onFailure { err ->
+                                    updateError = if (ru) {
+                                        "Не удалось проверить обновления: ${err.message ?: "проверьте сеть"}"
+                                    } else {
+                                        "检查更新失败：${err.message ?: "请检查网络连接后重试"}"
+                                    }
+                                }
+                                checkingUpdate = false
+                            }
+                        },
+                        enabled = !checkingUpdate,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        if (checkingUpdate) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Text(if (ru) "  Проверка…" else "  正在检查官方新版本…")
+                        } else {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null)
+                            Text(if (ru) " Проверить обновления" else " 检查官方新版本")
+                        }
+                    }
+
+                    when (val outcome = updateOutcome) {
+                        is AppUpdateCheckOutcome.UpToDate -> {
+                            Text(
+                                text = if (ru) {
+                                    "✓ У вас установлена актуальная версия (v${outcome.currentVersionName})."
+                                } else {
+                                    "✓ 当前已是最新官方版本（v${outcome.currentVersionName}）。"
+                                },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFF16A34A)
+                            )
+                        }
+                        is AppUpdateCheckOutcome.UpdateAvailable -> {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = if (ru) {
+                                            "Доступна новая версия v${outcome.release.versionName}"
+                                        } else {
+                                            "发现新版本 v${outcome.release.versionName}（Build ${outcome.release.versionCode}）"
+                                        },
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    val notes = if (ru) outcome.release.highlightsRu else outcome.release.highlightsZh
+                                    notes.take(3).forEach { line ->
+                                        Text(
+                                            text = "• $line",
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    if (outcome.release.shortSha256.isNotBlank()) {
+                                        Text(
+                                            text = "SHA-256: ${outcome.release.shortSha256}",
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Button(
+                                        onClick = { openExternalUrl(outcome.release.safeDownloadUrl) },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Icon(Icons.Rounded.Download, contentDescription = null)
+                                        Text(if (ru) " Скачать обновление APK" else " 前往下载新版 APK")
+                                    }
+                                }
+                            }
+                        }
+                        null -> Unit
+                    }
+
+                    updateError?.let { err ->
+                        Text(err, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { openExternalUrl(ProLegalLinks.WEBSITE) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(if (ru) "Сайт" else "官网", fontSize = 12.sp)
+                        }
+                        OutlinedButton(
+                            onClick = { openExternalUrl(ProLegalLinks.PRIVACY_POLICY) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(if (ru) "Приватность" else "隐私政策", fontSize = 12.sp)
+                        }
+                        OutlinedButton(
+                            onClick = { openExternalUrl(ProLegalLinks.TERMS_OF_SERVICE) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(if (ru) "Условия" else "服务条款", fontSize = 12.sp)
                         }
                     }
                 }
