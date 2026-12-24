@@ -52,6 +52,7 @@ class ProEntitlementTest {
     fun exportUtilsRespectsFreeLimitAndCsvEscaping() {
         val items = (0 until 25).map { idx ->
             app.pangyi.android.core.SavedVocabItem(
+                id = "w_$idx",
                 lemma = "слово$idx",
                 stress = "сло́во$idx",
                 gloss = if (idx == 0) "词, \"核心\"义" else "释义$idx",
