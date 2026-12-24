@@ -216,7 +216,8 @@ data class ArenaLeaderboardEntry(
     val badges: List<String> = emptyList(),
     val cheersReceived: Int = 0,
     val cheeredByMeToday: Boolean = false,
-    val isMe: Boolean = false
+    val isMe: Boolean = false,
+    val isPro: Boolean = false
 )
 
 @Serializable
