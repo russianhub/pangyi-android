@@ -100,7 +100,8 @@ fun ReviewScreen(
     prefs: AppPreferences,
     prefsRepo: AppPreferencesRepository,
     tts: RussianTtsManager,
-    onOpenAccountRanking: () -> Unit = {}
+    onOpenAccountRanking: () -> Unit = {},
+    onOpenProMembership: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -474,7 +475,12 @@ fun ReviewScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilledTonalButton(
                             onClick = {
-                                ExportUtils.sharePlainText(context, "旁译 Anki 生词导出 (.tsv)", ExportUtils.buildAnkiTsv(visibleVocab))
+                                val count = ExportUtils.sliceForTier(visibleVocab, prefs.isProActive).size
+                                ExportUtils.sharePlainText(
+                                    context,
+                                    "旁译 Anki 生词导出 ($count 词 .tsv)",
+                                    ExportUtils.buildAnkiTsv(visibleVocab, isPro = prefs.isProActive)
+                                )
                             },
                             shape = RoundedCornerShape(10.dp)
                         ) {
@@ -483,12 +489,67 @@ fun ReviewScreen(
                         }
                         FilledTonalButton(
                             onClick = {
-                                ExportUtils.sharePlainText(context, "旁译 Markdown 生词本", ExportUtils.buildVocabMarkdown(visibleVocab))
+                                val count = ExportUtils.sliceForTier(visibleVocab, prefs.isProActive).size
+                                ExportUtils.sharePlainText(
+                                    context,
+                                    "旁译表格导出 ($count 词 .csv)",
+                                    ExportUtils.buildVocabCsv(visibleVocab, isPro = prefs.isProActive)
+                                )
                             },
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Text("Markdown", fontSize = 12.sp)
+                            Text("CSV", fontSize = 12.sp)
                         }
+                        FilledTonalButton(
+                            onClick = {
+                                ExportUtils.sharePlainText(
+                                    context,
+                                    "旁译 Markdown 生词本",
+                                    ExportUtils.buildVocabMarkdown(visibleVocab, isPro = prefs.isProActive)
+                                )
+                            },
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("MD", fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+
+            if (!prefs.isProActive && visibleVocab.size > ExportUtils.FREE_EXPORT_LIMIT) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            haptic.pangyiTap(prefs.hapticsEnabled)
+                            onOpenProMembership()
+                        },
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (ru) {
+                                "Бесплатный экспорт: до ${ExportUtils.FREE_EXPORT_LIMIT} слов · Pro — без лимита (${visibleVocab.size})"
+                            } else {
+                                "免费版支持导出前 ${ExportUtils.FREE_EXPORT_LIMIT} 词 · 升级 Pro 解锁全部 ${visibleVocab.size} 词导出"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = if (ru) "Pro ›" else "升级 ›",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
                 }
             }

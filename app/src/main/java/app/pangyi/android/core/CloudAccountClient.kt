@@ -109,8 +109,17 @@ class CloudSyncConflictException(val conflict: CloudSyncConflictBody) :
     IllegalStateException("云端已有更新版本（rev=${conflict.serverRevision}），正在自动合并重试")
 
 @Serializable
+data class OnlineTranslateQuota(
+    val tier: String? = null,
+    val used: Int? = null,
+    val limit: Int? = null,
+    val remaining: Int? = null
+)
+
+@Serializable
 data class OnlineTranslateResponse(
-    val translation: String = ""
+    val translation: String = "",
+    val quota: OnlineTranslateQuota? = null
 )
 
 @Serializable
