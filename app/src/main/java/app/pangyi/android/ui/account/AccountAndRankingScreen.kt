@@ -1042,6 +1042,7 @@ fun AccountAndRankingScreen(
                 currentBoard.entries.forEach { entry ->
                     ArenaLearnerRowCard(
                         entry = entry,
+                        isSelfPro = prefs.isProActive,
                         border = cardBorder,
                         cheered = entry.cheeredByMeToday || entry.userId in cheeredIds,
                         onCheer = {
@@ -1072,6 +1073,7 @@ fun AccountAndRankingScreen(
 @Composable
 private fun ArenaLearnerRowCard(
     entry: ArenaLeaderboardEntry,
+    isSelfPro: Boolean = false,
     border: Color,
     cheered: Boolean,
     onCheer: () -> Unit
@@ -1084,6 +1086,7 @@ private fun ArenaLearnerRowCard(
     }
     val station = TransSiberianStation.resolved(entry.station.id)
     val avatar = PangyiAvatar.resolved(entry.avatarId)
+    val showProBadge = entry.isPro || "pro_express" in entry.badges || (entry.isMe && isSelfPro)
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -1135,6 +1138,20 @@ private fun ArenaLearnerRowCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (showProBadge) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color(0xFFD97706)
+                        ) {
+                            Text(
+                                text = "PRO",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
                     if (entry.isLiveNow) {
                         Text(
                             text = "🟢 ${StudyArenaFallbackBuilder.activityLabelZh(entry.currentActivity)}",

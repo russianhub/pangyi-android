@@ -53,7 +53,8 @@ data class CloudLeaderboardEntry(
     val checkInDays: Int,
     val streakDays: Int,
     val updatedAt: String,
-    val isCurrentUser: Boolean = false
+    val isCurrentUser: Boolean = false,
+    val isPro: Boolean = false
 )
 
 @Serializable
