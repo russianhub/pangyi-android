@@ -1,5 +1,7 @@
 package app.pangyi.android.ui.commercial
 
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
@@ -36,6 +38,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -211,6 +214,35 @@ fun ProMembershipScreen(
                 }
             }
 
+            // 1b. Trust Strip
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val trustLabels = if (ru) {
+                    listOf("🛡️ 0 рекламы", "⏱️ Срок суммируется", "🔄 iOS ⇄ Android")
+                } else {
+                    listOf("🛡️ 纯净零广告", "⏱️ 时长自动叠加", "🔄 双端互通")
+                }
+                trustLabels.forEach { badge ->
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, cardBorder)
+                    ) {
+                        Text(
+                            text = badge,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
+
             // 2. Daily Online Translation Quota Card
             Surface(
                 shape = RoundedCornerShape(18.dp),
@@ -281,7 +313,7 @@ fun ProMembershipScreen(
                         text = if (ru) {
                             "Введите код формата PY-XXXX-XXXX-XXXX. Если Pro уже активен, срок действия автоматически суммируется."
                         } else {
-                            "输入官方兑换码（如 PY-XXXX-XXXX-XXXX）立即激活。已有月卡/年卡再次兑换将自动顺延有效期；同一账号登录 iOS 同样生效。"
+                            "输入或一键粘贴官方兑换码（如 PY-XXXX-XXXX-XXXX，支持直接整段粘贴自动发货消息）。已有月卡/年卡再次兑换将自动顺延有效期；同一账号登录 iOS 同样生效。"
                         },
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -301,6 +333,21 @@ fun ProMembershipScreen(
                             onValueChange = { redeemCode = ProEntitlementHelper.formatRedeemCodeInput(it) },
                             label = { Text(if (ru) "Код активации" else "输入兑换码 PY-XXXX-XXXX-XXXX") },
                             singleLine = true,
+                            trailingIcon = {
+                                TextButton(
+                                    onClick = {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        val clipText = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                                        if (clipText.isNotBlank()) {
+                                            redeemCode = ProEntitlementHelper.extractRedeemCode(clipText)
+                                            haptic.pangyiConfirm(prefs.hapticsEnabled)
+                                            errorMessage = null
+                                        }
+                                    }
+                                ) {
+                                    Text(if (ru) "Вставить" else "智能粘贴", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                            },
                             modifier = Modifier.fillMaxWidth()
                         )
                         Button(

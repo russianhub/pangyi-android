@@ -14,6 +14,9 @@ class ProEntitlementTest {
     fun redeemCodeNormalizationAndFormatting() {
         assertEquals("PYAB12CD34EF56", ProEntitlementHelper.normalizeRedeemCode(" py-ab12-cd34-ef56 "))
         assertEquals("PY-AB12-CD34-EF56", ProEntitlementHelper.formatRedeemCodeInput("pyab12cd34ef56"))
+        val deliveryMsg = "感谢购买旁译俄语！【兑换码】：py-ab12-cd34-ef56 请在App内激活"
+        assertEquals("PY-AB12-CD34-EF56", ProEntitlementHelper.extractRedeemCode(deliveryMsg))
+        assertEquals("PY-AB12-CD34-EF56", ProEntitlementHelper.formatRedeemCodeInput(deliveryMsg))
     }
 
     @Test
