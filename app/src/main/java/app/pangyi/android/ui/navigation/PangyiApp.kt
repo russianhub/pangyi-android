@@ -230,7 +230,8 @@ fun PangyiAppRoot(
                     prefs = prefs,
                     prefsRepo = prefsRepo,
                     tts = tts,
-                    onOpenAccountRanking = { navController.navigate("account_ranking") }
+                    onOpenAccountRanking = { navController.navigate("account_ranking") },
+                    onOpenProMembership = { navController.navigate("pro_membership") }
                 )
             }
 
@@ -268,6 +269,7 @@ fun PangyiAppRoot(
                     lexiconStore = lexiconStore,
                     annotator = stressAnnotator,
                     tts = tts,
+                    onOpenProMembership = { navController.navigate("pro_membership") },
                     onBack = { navController.popBackStack() }
                 )
             }

@@ -31,15 +31,51 @@ object ExportUtils {
         context.startActivity(Intent.createChooser(intent, subject))
     }
 
-    fun buildAnkiTsv(vocab: List<SavedVocabItem>): String =
-        vocab.joinToString("\n") { "${it.stress}\t${it.gloss.replace("\t", " ")}" }
+    const val FREE_EXPORT_LIMIT = 20
 
-    fun buildVocabMarkdown(vocab: List<SavedVocabItem>): String = buildString {
-        appendLine("# 旁译俄语 · 生词本导出（共 ${vocab.size} 词）")
+    fun sliceForTier(vocab: List<SavedVocabItem>, isPro: Boolean): List<SavedVocabItem> =
+        if (isPro) vocab else vocab.take(FREE_EXPORT_LIMIT)
+
+    fun buildAnkiTsv(vocab: List<SavedVocabItem>, isPro: Boolean = true): String =
+        sliceForTier(vocab, isPro).joinToString("\n") { item ->
+            val front = item.stress.ifBlank { item.lemma }.replace("\t", " ").replace("\n", " ").trim()
+            val back = item.gloss.replace("\t", " ").replace("\n", " ").trim()
+            "$front\t$back"
+        }
+
+    private fun csvEscape(raw: String): String {
+        val clean = raw.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+        return if (clean.contains(",") || clean.contains("\"")) {
+            "\"${clean.replace("\"", "\"\"")}\""
+        } else {
+            clean
+        }
+    }
+
+    fun buildVocabCsv(vocab: List<SavedVocabItem>, isPro: Boolean = true): String {
+        val slice = sliceForTier(vocab, isPro)
+        return buildString {
+            append("\uFEFFRussian,Stressed,Chinese,Stage\r\n")
+            slice.forEach { item ->
+                append(csvEscape(item.lemma))
+                append(',')
+                append(csvEscape(item.stress.ifBlank { item.lemma }))
+                append(',')
+                append(csvEscape(item.gloss))
+                append(',')
+                append(item.stage)
+                append("\r\n")
+            }
+        }
+    }
+
+    fun buildVocabMarkdown(vocab: List<SavedVocabItem>, isPro: Boolean = true): String = buildString {
+        val slice = sliceForTier(vocab, isPro)
+        appendLine("# 旁译俄语 · 生词本导出（共 ${slice.size} 词）")
         appendLine()
         appendLine("| 俄语（含重音） | 中文释义 | 复习阶段 |")
         appendLine("|---|---|---|")
-        vocab.forEach {
+        slice.forEach {
             appendLine("| ${it.stress} | ${it.gloss.replace("|", "/")} | Stage ${it.stage} |")
         }
     }

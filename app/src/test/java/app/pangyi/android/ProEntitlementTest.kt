@@ -47,4 +47,29 @@ class ProEntitlementTest {
         assertTrue(lifetime.isActive(now))
         assertTrue(lifetime.formattedExpiry(ru = false).contains("永久"))
     }
+
+    @Test
+    fun exportUtilsRespectsFreeLimitAndCsvEscaping() {
+        val items = (0 until 25).map { idx ->
+            app.pangyi.android.core.SavedVocabItem(
+                id = "w_$idx",
+                lemma = "слово$idx",
+                stress = "сло́во$idx",
+                gloss = if (idx == 0) "词, \"核心\"义" else "释义$idx",
+                stage = idx % 5
+            )
+        }
+        val freeTsv = app.pangyi.android.core.ExportUtils.buildAnkiTsv(items, isPro = false)
+        assertEquals(20, freeTsv.lines().size)
+        assertTrue(freeTsv.contains("сло́во19\t"))
+        assertFalse(freeTsv.contains("сло́во20\t"))
+
+        val proTsv = app.pangyi.android.core.ExportUtils.buildAnkiTsv(items, isPro = true)
+        assertEquals(25, proTsv.lines().size)
+        assertTrue(proTsv.contains("сло́во24\t"))
+
+        val csv = app.pangyi.android.core.ExportUtils.buildVocabCsv(items.take(2), isPro = true)
+        assertTrue(csv.startsWith("\uFEFFRussian,Stressed,Chinese,Stage"))
+        assertTrue(csv.contains("\"词, \"\"核心\"\"义\""))
+    }
 }

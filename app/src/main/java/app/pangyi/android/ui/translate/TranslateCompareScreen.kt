@@ -157,6 +157,7 @@ fun TranslateCompareScreen(
     lexiconStore: SQLiteLexiconStore,
     annotator: RussianStressAnnotator,
     tts: RussianTtsManager,
+    onOpenProMembership: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -170,6 +171,9 @@ fun TranslateCompareScreen(
     var selectedScene by remember { mutableStateOf("全部") }
     var onlineTranslation by remember { mutableStateOf("") }
     var onlineStatus by remember { mutableStateOf<String?>(null) }
+    var onlineQuotaExceeded by remember { mutableStateOf(false) }
+    var latestRemaining by remember { mutableStateOf<Int?>(null) }
+    var latestLimit by remember { mutableStateOf<Int?>(null) }
     var onlineBusy by remember { mutableStateOf(false) }
     val cloudClient = remember(prefs.cloudApiBaseUrl) { CloudAccountClient(prefs.cloudApiBaseUrl) }
 
@@ -291,6 +295,50 @@ fun TranslateCompareScreen(
                     Text("离线标红重音并逐词解析")
                 }
 
+                val displayLimit = latestLimit ?: prefs.proEntitlement.quota.translateLimit
+                val displayRemaining = latestRemaining ?: prefs.proEntitlement.quota.translateRemaining
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            haptic.pangyiTap(prefs.hapticsEnabled)
+                            onOpenProMembership()
+                        },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (prefs.isProActive) {
+                            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
+                        } else {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                        }
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (prefs.isProActive) {
+                                "👑 Pro 会员 · 今日剩余 $displayRemaining/$displayLimit 次在线翻译"
+                            } else {
+                                "✨ 今日免费在线额度 $displayRemaining/$displayLimit · 升级 Pro 享 100 次/天"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = if (prefs.isProActive) "详情 ›" else "升级 ›",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+
                 OutlinedButton(
                     onClick = {
                         val clean = inputText.trim()
@@ -299,6 +347,7 @@ fun TranslateCompareScreen(
                         scope.launch {
                             onlineBusy = true
                             onlineStatus = null
+                            onlineQuotaExceeded = false
                             val hasCyrillic = clean.any { it in '\u0400'..'\u04FF' }
                             val src = if (hasCyrillic) "ru" else "zh-Hans"
                             val dst = if (hasCyrillic) "zh-Hans" else "ru"
@@ -310,10 +359,17 @@ fun TranslateCompareScreen(
                             )
                             res.onSuccess { resp ->
                                 onlineTranslation = resp.translation
-                                onlineStatus = "在线翻译完成（PY-HMAC-V1）"
+                                resp.quota?.let { q ->
+                                    latestRemaining = q.remaining
+                                    latestLimit = q.limit
+                                }
+                                val remText = resp.quota?.let { " · 今日剩余 ${it.remaining}/${it.limit}" } ?: ""
+                                onlineStatus = "在线翻译完成（PY-HMAC-V1$remText）"
                                 haptic.pangyiConfirm(prefs.hapticsEnabled)
                             }.onFailure { err ->
-                                onlineStatus = err.message ?: "在线翻译暂不可用，可使用上方离线拆解。"
+                                val msg = err.message ?: "在线翻译暂不可用，可使用上方离线拆解。"
+                                onlineStatus = msg
+                                onlineQuotaExceeded = msg.contains("上限") || msg.contains("Pro") || msg.contains("429")
                             }
                             onlineBusy = false
                         }
@@ -332,14 +388,47 @@ fun TranslateCompareScreen(
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             if (onlineTranslation.isNotBlank()) {
                                 Text("在线翻译结果", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                                 Text(onlineTranslation, style = MaterialTheme.typography.bodyLarge)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilledTonalButton(
+                                        onClick = {
+                                            haptic.pangyiConfirm(prefs.hapticsEnabled)
+                                            ExportUtils.copyText(context, "旁译在线翻译", onlineTranslation)
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Rounded.ContentCopy, contentDescription = null)
+                                        Text(" 复制译文")
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            haptic.pangyiTap(prefs.hapticsEnabled)
+                                            ExportUtils.sharePlainText(context, "旁译俄语在线翻译", "$inputText\n\n$onlineTranslation")
+                                        },
+                                        modifier = Modifier.weight(0.8f)
+                                    ) {
+                                        Icon(Icons.Rounded.Share, contentDescription = null)
+                                        Text(" 分享")
+                                    }
+                                }
                             }
                             if (!onlineStatus.isNullOrBlank()) {
                                 Text(onlineStatus!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (onlineQuotaExceeded && !prefs.isProActive) {
+                                Button(
+                                    onClick = {
+                                        haptic.pangyiConfirm(prefs.hapticsEnabled)
+                                        onOpenProMembership()
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("👑 升级旁译 Pro · 立即解锁每日 100 次翻译")
+                                }
                             }
                         }
                     }
