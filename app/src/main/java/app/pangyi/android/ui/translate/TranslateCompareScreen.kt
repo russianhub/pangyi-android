@@ -302,7 +302,12 @@ fun TranslateCompareScreen(
                             val hasCyrillic = clean.any { it in '\u0400'..'\u04FF' }
                             val src = if (hasCyrillic) "ru" else "zh-Hans"
                             val dst = if (hasCyrillic) "zh-Hans" else "ru"
-                            val res = cloudClient.translateOnline(clean, src, dst)
+                            val res = cloudClient.translateOnline(
+                                text = clean,
+                                source = src,
+                                target = dst,
+                                bearerToken = prefs.cloudAuthToken.takeIf { prefs.isCloudLoggedIn }
+                            )
                             res.onSuccess { resp ->
                                 onlineTranslation = resp.translation
                                 onlineStatus = "在线翻译完成（PY-HMAC-V1）"

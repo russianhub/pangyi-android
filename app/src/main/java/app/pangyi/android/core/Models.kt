@@ -94,13 +94,20 @@ data class LexemeExample(
     val zh: String = ""
 )
 
+@Serializable
+data class WordForm(
+    val surface: String,
+    val label: String
+)
+
 data class Lexeme(
     val id: String,
     val lemma: String,
     val stress: String,
     val gloss: String,
     val examples: List<LexemeExample> = emptyList(),
-    val source: String = "SQLite 210K"
+    val source: String = "SQLite 210K",
+    val forms: List<WordForm> = emptyList()
 )
 
 data class LexiconStatus(

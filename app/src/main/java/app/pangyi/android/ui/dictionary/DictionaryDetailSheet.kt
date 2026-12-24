@@ -338,6 +338,17 @@ fun ProDictionaryDetailSheet(
                 }
             }
 
+            val morphologyGuide = remember(lexeme) {
+                app.pangyi.android.core.RussianMorphologySynthesizer.synthesize(lexeme)
+            }
+            if (morphologyGuide != null) {
+                MorphologyGuideCard(
+                    guide = morphologyGuide,
+                    isDark = isDark,
+                    tts = tts
+                )
+            }
+
             Spacer(Modifier.height(8.dp))
         }
     }

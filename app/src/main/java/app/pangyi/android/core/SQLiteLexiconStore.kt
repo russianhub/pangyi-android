@@ -312,6 +312,26 @@ class SQLiteLexiconStore(
         return out
     }
 
+    suspend fun hydrateForms(entry: Lexeme): Lexeme = withContext(Dispatchers.IO) {
+        if (entry.forms.isNotEmpty()) return@withContext entry
+        if (!initialized) initialize()
+        val db = ruZhDb ?: return@withContext entry
+        val hydrated = mutableListOf<WordForm>()
+        runCatching {
+            db.rawQuery(
+                "SELECT form, label FROM forms WHERE entry_id = ? LIMIT 80",
+                arrayOf(entry.id)
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val surface = cursor.getString(0)?.takeIf { it.isNotBlank() } ?: continue
+                    val label = cursor.getString(1)?.takeIf { it.isNotBlank() } ?: ""
+                    hydrated.add(WordForm(surface = surface, label = label))
+                }
+            }
+        }
+        if (hydrated.isEmpty()) entry else entry.copy(forms = hydrated)
+    }
+
     private fun readEntryCount(db: SQLiteDatabase): Int {
         return runCatching {
             db.rawQuery("SELECT value FROM meta WHERE key = 'entryCount' LIMIT 1", null).use { c ->

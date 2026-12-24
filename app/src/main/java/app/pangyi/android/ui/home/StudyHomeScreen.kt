@@ -119,14 +119,22 @@ fun StudyHomeScreen(
     onOpenExams: () -> Unit,
     onOpenLearnTab: () -> Unit,
     onOpenReviewTab: () -> Unit,
-    onOpenAccountRanking: () -> Unit = {}
+    onOpenAccountRanking: () -> Unit = {},
+    onOpenProMembership: () -> Unit = {}
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var inlineResults by remember { mutableStateOf<List<Lexeme>>(emptyList()) }
     var selectedInlineLexeme by remember { mutableStateOf<Lexeme?>(null) }
     var spotlightOffset by remember { mutableIntStateOf(0) }
+    var showMnemonicSheet by remember { mutableStateOf(false) }
+    var morphologyTarget by remember { mutableStateOf<Lexeme?>(null) }
+    var showEngineManager by remember { mutableStateOf(false) }
+    val quickTools = remember(prefs.quickLookupToolsJson) {
+        app.pangyi.android.core.QuickLookupEngineStore.decode(prefs.quickLookupToolsJson)
+    }
     val savedLemmas = remember(prefs.savedVocab) { prefs.savedVocab.map { it.lemma }.toSet() }
 
     LaunchedEffect(query) {
@@ -137,6 +145,16 @@ fun StudyHomeScreen(
         }
         delay(120)
         inlineResults = lexiconStore.search(q, maxResults = 12)
+    }
+
+    LaunchedEffect(selectedInlineLexeme?.id) {
+        val current = selectedInlineLexeme ?: return@LaunchedEffect
+        if (current.forms.isEmpty()) {
+            val hydrated = lexiconStore.hydrateForms(current)
+            if (hydrated.forms.isNotEmpty() && selectedInlineLexeme?.id == current.id) {
+                selectedInlineLexeme = hydrated
+            }
+        }
     }
 
     val ru = prefs.usesRussianUi
@@ -332,6 +350,40 @@ fun StudyHomeScreen(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // 1:1 iOS PR #46 6-Card Quick Lookup Dock
+            app.pangyi.android.ui.dictionary.QuickLookupDockGrid(
+                tools = quickTools,
+                ru = ru,
+                isDark = isDark,
+                onToolClick = { tool ->
+                    haptic.pangyiTap(prefs.hapticsEnabled)
+                    val activeWord = query.trim().ifEmpty { dailyWord.plainRussian }
+                    when (tool.kind) {
+                        app.pangyi.android.core.QuickLookupToolKind.MNEMONIC -> {
+                            showMnemonicSheet = true
+                        }
+                        app.pangyi.android.core.QuickLookupToolKind.MORPHOLOGY -> {
+                            scope.launch {
+                                val baseLex = inlineResults.firstOrNull()
+                                    ?: Lexeme(
+                                        id = dailyWord.id,
+                                        lemma = activeWord,
+                                        stress = if (query.trim().isEmpty()) dailyWord.russianStressed else activeWord,
+                                        gloss = if (query.trim().isEmpty()) dailyWord.meaningZh else ""
+                                    )
+                                morphologyTarget = lexiconStore.hydrateForms(baseLex)
+                            }
+                        }
+                        app.pangyi.android.core.QuickLookupToolKind.WEB -> {
+                            app.pangyi.android.ui.dictionary.launchQuickLookupWebUrl(context, tool, activeWord)
+                        }
+                        app.pangyi.android.core.QuickLookupToolKind.SETTINGS -> {
+                            showEngineManager = true
+                        }
+                    }
+                }
+            )
+
             // iOS Zero-Jump Inline Search Results right on StudyHome
             if (query.trim().isNotEmpty()) {
                 Row(
@@ -761,6 +813,45 @@ fun StudyHomeScreen(
                 }
             },
             onDismiss = { selectedInlineLexeme = null }
+        )
+    }
+
+    if (showMnemonicSheet) {
+        val activeWord = query.trim().ifEmpty { dailyWord.plainRussian }
+        val activeGloss = inlineResults.firstOrNull()?.gloss
+            ?: if (query.trim().isEmpty()) dailyWord.meaningZh else ""
+        app.pangyi.android.ui.dictionary.MnemonicCardSheet(
+            word = activeWord,
+            gloss = activeGloss,
+            ru = ru,
+            tts = tts,
+            onDismiss = { showMnemonicSheet = false }
+        )
+    }
+
+    morphologyTarget?.let { target ->
+        app.pangyi.android.ui.dictionary.UniversalMorphologySheet(
+            lexeme = target,
+            prefs = prefs,
+            isDark = isDark,
+            tts = tts,
+            onDismiss = { morphologyTarget = null }
+        )
+    }
+
+    if (showEngineManager) {
+        app.pangyi.android.ui.dictionary.QuickLookupEngineManagerSheet(
+            tools = quickTools,
+            prefs = prefs,
+            onSaveTools = { updated ->
+                scope.launch {
+                    prefsRepo.updateQuickLookupToolsJson(
+                        app.pangyi.android.core.QuickLookupEngineStore.encode(updated)
+                    )
+                }
+            },
+            onOpenProMembership = onOpenProMembership,
+            onDismiss = { showEngineManager = false }
         )
     }
 }

@@ -96,7 +96,8 @@ fun SettingsScreen(
     prefsRepo: AppPreferencesRepository,
     lexiconStatus: LexiconStatus,
     tts: RussianTtsManager,
-    onOpenAccountRanking: () -> Unit = {}
+    onOpenAccountRanking: () -> Unit = {},
+    onOpenProMembership: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -270,6 +271,74 @@ fun SettingsScreen(
                         )
                         Text(
                             text = "${station.emoji} ${station.nameZh} · 今日专注 ${StudyArenaFallbackBuilder.formatDuration(prefs.effectiveTodayFocusSeconds)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // MARK: - Pangyi Pro Membership Center
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        haptic.pangyiTap(prefs.hapticsEnabled)
+                        onOpenProMembership()
+                    },
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(
+                    width = if (prefs.isProActive) 1.5.dp else 1.dp,
+                    color = if (prefs.isProActive) Color(0xFFD97706) else cardBorder
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    if (prefs.isProActive) listOf(Color(0xFFF59E0B), Color(0xFFEC4899))
+                                    else listOf(Color(0xFF1D4ED8), Color(0xFF0D9488))
+                                )
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(if (prefs.isProActive) "👑" else "✨", fontSize = 22.sp)
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = if (prefs.isProActive) {
+                                if (ru) "Pangyi Pro активен" else "旁译 Pro 尊享会员生效中"
+                            } else {
+                                if (ru) "Pangyi Pro · Активация кода" else "旁译 Pro 会员中心 · 兑换码激活"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (prefs.isProActive) {
+                                prefs.proEntitlement.formattedExpiry(ru)
+                            } else {
+                                if (ru) "100 переводов/день · iOS ⇄ Android синхронизация"
+                                else "每日 100 次在线翻译 · 无限查词引擎 · iOS ⇄ Android 互通"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
