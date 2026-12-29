@@ -55,6 +55,7 @@ import app.pangyi.android.ui.review.ReviewScreen
 import app.pangyi.android.ui.settings.SettingsScreen
 import app.pangyi.android.ui.speaking.SpeakingScreen
 import app.pangyi.android.ui.tools.ToolsAndAssistScreen
+import app.pangyi.android.ui.tools.TradeWorkbenchScreen
 import app.pangyi.android.ui.translate.TranslateCompareScreen
 import app.pangyi.android.ui.wordbooks.WordBookStudyScreen
 import app.pangyi.android.ui.wordbooks.WordBooksHomeScreen
@@ -221,6 +222,7 @@ fun PangyiAppRoot(
                     onOpenSpeaking = { navController.navigate("speaking") },
                     onOpenExams = { navController.navigate("exams") },
                     onOpenTools = { tabIdx -> navController.navigate("tools?tab=$tabIdx") },
+                    onOpenTradeWorkbench = { navController.navigate("trade_workbench") },
                     onOpenAccountRanking = { navController.navigate("account_ranking") }
                 )
             }
@@ -427,7 +429,22 @@ fun PangyiAppRoot(
                     prefs = prefs,
                     tts = tts,
                     initialTab = initialTab,
+                    onOpenTradeWorkbench = { navController.navigate("trade_workbench") },
                     onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable("trade_workbench") {
+                TradeWorkbenchScreen(
+                    ttsManager = tts,
+                    onBack = { navController.popBackStack() },
+                    onLookupWord = { word ->
+                        val encoded = java.net.URLEncoder.encode(word, "UTF-8")
+                        navController.navigate("dictionary?q=$encoded")
+                    },
+                    onOpenPrivateTranslate = { _ ->
+                        navController.navigate("translate")
+                    }
                 )
             }
         }

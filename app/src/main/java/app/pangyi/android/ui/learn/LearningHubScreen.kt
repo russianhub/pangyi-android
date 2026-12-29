@@ -74,6 +74,7 @@ fun LearningHubScreen(
     onOpenSpeaking: () -> Unit,
     onOpenExams: () -> Unit,
     onOpenTools: (Int) -> Unit,
+    onOpenTradeWorkbench: () -> Unit = {},
     onOpenAccountRanking: () -> Unit = {}
 ) {
     val haptic = LocalHapticFeedback.current
@@ -165,6 +166,13 @@ fun LearningHubScreen(
             badge = "A4 PDF",
             group = "考级与工具",
             onClick = onOpenExams
+        ),
+        LearningModuleEntry(
+            title = "中俄经贸工作台",
+            subtitle = "离线外贸术语 · 双语询盘合同模板 · 风险条款本地自检",
+            badge = "离线外贸",
+            group = "考级与工具",
+            onClick = { onOpenTradeWorkbench() }
         ),
         LearningModuleEntry(
             title = "手写临摹画板 & 魔鬼手写词",
