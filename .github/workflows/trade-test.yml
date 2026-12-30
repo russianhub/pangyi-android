@@ -40,4 +40,4 @@ jobs:
           trap 'adb emu kill || true' EXIT
           timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || { tail /tmp/emu.log; exit 1; }
           adb shell input keyevent 82
-          gradle connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=app.pangyi.android.TradeWorkbenchUiTest
+          gradle connectedDebugAndroidTest
