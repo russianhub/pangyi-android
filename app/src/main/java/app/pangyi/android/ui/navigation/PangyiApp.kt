@@ -56,6 +56,7 @@ import app.pangyi.android.ui.settings.SettingsScreen
 import app.pangyi.android.ui.speaking.SpeakingScreen
 import app.pangyi.android.ui.tools.ToolsAndAssistScreen
 import app.pangyi.android.ui.tools.TradeWorkbenchScreen
+import app.pangyi.android.ui.tools.MuseumGuideScreen
 import app.pangyi.android.ui.translate.TranslateCompareScreen
 import app.pangyi.android.ui.wordbooks.WordBookStudyScreen
 import app.pangyi.android.ui.wordbooks.WordBooksHomeScreen
@@ -430,6 +431,7 @@ fun PangyiAppRoot(
                     tts = tts,
                     initialTab = initialTab,
                     onOpenTradeWorkbench = { navController.navigate("trade_workbench") },
+                    onOpenMuseumGuide = { navController.navigate("museum_guide") },
                     onBack = { navController.popBackStack() }
                 )
             }
@@ -445,6 +447,12 @@ fun PangyiAppRoot(
                     onOpenPrivateTranslate = { _ ->
                         navController.navigate("translate")
                     }
+                )
+            }
+
+            composable("museum_guide") {
+                MuseumGuideScreen(
+                    onBack = { navController.popBackStack() }
                 )
             }
         }
