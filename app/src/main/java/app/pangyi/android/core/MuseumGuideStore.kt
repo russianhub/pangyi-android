@@ -99,6 +99,14 @@ data class MuseumGuideSnapshot(
     val currentHallId: String = "hall-1"
 )
 
+data class MuseumGuideUiState(
+    val snapshot: MuseumGuideSnapshot,
+    val orderedHalls: List<MuseumHall>,
+    val openHalls: List<MuseumHall>,
+    val currentHall: MuseumHall?,
+    val favorites: List<MuseumFavoriteEntry>
+)
+
 interface MuseumGuidePersistence {
     fun read(): String?
     fun write(raw: String)
@@ -202,6 +210,33 @@ class MuseumGuideStore(
                 )
             }
         }
+
+
+    fun uiStateFor(state: MuseumGuideSnapshot): MuseumGuideUiState {
+        val ordered = exhibition.halls.sortedBy { it.order }
+        val open = ordered.filter { it.id !in state.closedHallIds }
+        val current = open.firstOrNull { it.id == state.currentHallId } ?: open.firstOrNull()
+        val hallMap = exhibition.halls.associateBy { it.id }
+        val exhibitMap = exhibition.halls.flatMap { it.exhibits }.associateBy { it.id }
+        val favs = state.favoriteExhibitIds.mapIndexedNotNull { index, exhibitId ->
+            val exhibit = exhibitMap[exhibitId] ?: return@mapIndexedNotNull null
+            val hall = hallMap[exhibit.hallId] ?: return@mapIndexedNotNull null
+            MuseumFavoriteEntry(
+                exhibit = exhibit,
+                hallTitleZh = hall.titleZh,
+                hallTitleRu = hall.titleRu,
+                isHallClosed = hall.id in state.closedHallIds,
+                favoriteOrder = index + 1
+            )
+        }
+        return MuseumGuideUiState(
+            snapshot = state,
+            orderedHalls = ordered,
+            openHalls = open,
+            currentHall = current,
+            favorites = favs
+        )
+    }
 
     private fun ensureCurrentHallIsOpen() {
         if (snapshot.currentHallId in snapshot.closedHallIds) {

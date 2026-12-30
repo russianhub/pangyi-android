@@ -50,12 +50,15 @@ fun MuseumGuideScreen(
 ) {
     val context = LocalContext.current
     val store = remember(injectedStore) { injectedStore ?: MuseumGuideStore.fromContext(context) }
-    var snapshot by remember { mutableStateOf(store.snapshot) }
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var snapshot by remember(store) { mutableStateOf(store.snapshot) }
+    var selectedTab by remember(store) { mutableIntStateOf(0) }
 
-    val openHalls = store.activeTourHalls
-    val currentHall = store.currentHall
-    val favorites = store.orderedFavoriteEntries
+    // Derive full immutable UI state from the single observable snapshot in the parent scope
+    // so every store mutation (next hall, close/reopen hall, favorite toggle) triggers parent recomposition.
+    val uiState = remember(store, snapshot) { store.uiStateFor(snapshot) }
+    val openHalls = uiState.openHalls
+    val currentHall = uiState.currentHall
+    val favorites = uiState.favorites
 
     Scaffold(
         topBar = {
@@ -103,11 +106,18 @@ fun MuseumGuideScreen(
             }
 
             if (selectedTab == 0) {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(store.orderedHalls, key = { it.id }) { hall ->
-                        val closed = hall.id in snapshot.closedHallIds
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("museum_tour_list"),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(uiState.orderedHalls, key = { it.id }) { hall ->
+                        val closed = hall.id in uiState.snapshot.closedHallIds
                         Card(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("museum_hall_row_${hall.id}"),
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Row(
@@ -134,8 +144,13 @@ fun MuseumGuideScreen(
                     }
 
                     if (currentHall != null) {
-                        item {
-                            ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+                        item(key = "current_hall_card") {
+                            ElevatedCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("museum_current_hall_card"),
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
                                 Column(
                                     modifier = Modifier.padding(14.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -149,7 +164,9 @@ fun MuseumGuideScreen(
                                             text = currentHall.titleZh,
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.testTag("museum_current_hall")
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("museum_current_hall")
                                         )
                                         Button(
                                             onClick = {
@@ -171,9 +188,11 @@ fun MuseumGuideScreen(
                         }
 
                         items(currentHall.exhibits, key = { it.id }) { exhibit ->
-                            val isFav = exhibit.id in snapshot.favoriteExhibitIds
+                            val isFav = exhibit.id in uiState.snapshot.favoriteExhibitIds
                             Card(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("museum_exhibit_card_${exhibit.id}"),
                                 shape = RoundedCornerShape(14.dp)
                             ) {
                                 Column(
@@ -188,7 +207,8 @@ fun MuseumGuideScreen(
                                         Text(
                                             text = "${exhibit.code} · ${exhibit.titleZh}",
                                             style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.SemiBold
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.weight(1f)
                                         )
                                         IconButton(
                                             onClick = { snapshot = store.toggleFavorite(exhibit.id) },
@@ -213,7 +233,12 @@ fun MuseumGuideScreen(
                     item { Spacer(Modifier.height(16.dp)) }
                 }
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("museum_favorites_list"),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     if (favorites.isEmpty()) {
                         item {
                             Text(
