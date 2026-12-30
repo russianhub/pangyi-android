@@ -30,14 +30,14 @@ class MuseumGuideUiTest {
         // Favorite Hall 1 exhibit, advance to Hall 2, favorite Hall 2 exhibit
         composeRule.onNodeWithTag("museum_fav_ex-1-1").performClick()
         composeRule.onNodeWithTag("museum_next_hall").performClick()
-        composeRule.onNodeWithTag("museum_current_hall").assertTextContains("第二厅")
+        composeRule.onNodeWithTag("museum_current_hall").assertTextContains("第二厅 · 冬日油画")
         composeRule.onNodeWithTag("museum_fav_ex-2-1").performClick()
 
         // Close Hall 2 -> current hall falls back to Hall 1, and next hall skips Hall 2 to Hall 3
         composeRule.onNodeWithTag("museum_toggle_close_hall-2").performClick()
-        composeRule.onNodeWithTag("museum_current_hall").assertTextContains("第一厅")
+        composeRule.onNodeWithTag("museum_current_hall").assertTextContains("第一厅 · 古代陶器")
         composeRule.onNodeWithTag("museum_next_hall").performClick()
-        composeRule.onNodeWithTag("museum_current_hall").assertTextContains("第三厅")
+        composeRule.onNodeWithTag("museum_current_hall").assertTextContains("第三厅 · 传统乐器")
 
         // Switch to Favorites tab -> both Hall 1 and closed Hall 2 favorites remain visible with Russian text & hall name
         composeRule.onNodeWithTag("museum_tab_favorites").performClick()
