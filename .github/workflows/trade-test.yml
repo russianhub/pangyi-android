@@ -25,9 +25,17 @@ jobs:
           set -eu
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           img="system-images;android-34;default;x86_64"
           sdkmanager "emulator" "$img"
-          echo no | avdmanager create avd -n test -k "$img"
+          echo no | avdmanager create avd -f -d pixel_5 -n test -k "$img"
+          if [ ! -f "$ANDROID_AVD_HOME/test.ini" ]; then
+            ini=$(find "$HOME" -name test.ini -path "*/avd/*" -print -quit)
+            test -n "$ini"
+            export ANDROID_AVD_HOME=$(dirname "$ini")
+          fi
+          emulator -list-avds | grep -x test
           emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >/tmp/emu.log 2>&1 &
           trap 'adb emu kill || true' EXIT
           timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 3; done' || { tail /tmp/emu.log; exit 1; }
