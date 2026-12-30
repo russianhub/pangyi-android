@@ -1,7 +1,9 @@
 package app.pangyi.android
 
 import app.pangyi.android.core.MorphologyOptionShuffler
+import app.pangyi.android.core.InMemoryMorphologyRoundPersistence
 import app.pangyi.android.core.MorphologyQuestion
+import app.pangyi.android.core.MorphologyQuizRoundStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -75,5 +77,47 @@ class MorphologyOptionShufflerTest {
         assertTrue(MorphologyOptionShuffler.isCorrectSelection(q, correctOpt.id))
         assertFalse(MorphologyOptionShuffler.isCorrectSelection(q, wrongOpt.id))
         assertEquals("за́мок", MorphologyOptionShuffler.correctOptionText(q))
+    }
+
+    @Test
+    fun switchFromNormalToWrongOnlyPersistsBeforeFirstAnswerAndRestoresExactOrder() {
+        val questions = makeCyclicQuestions().take(6)
+        val persistence = InMemoryMorphologyRoundPersistence()
+        var seedCounter = 1001L
+        val store = MorphologyQuizRoundStore(
+            allQuestions = questions,
+            persistence = persistence,
+            seedGenerator = { seedCounter++ }
+        )
+
+        // Answer question 0 wrong, advance, answer question 1 wrong
+        val q0 = store.currentQuestion!!
+        val wrongOpt0 = store.displayOptionsFor(q0).first { it.id != MorphologyOptionShuffler.correctOptionId(q0) }
+        assertFalse(store.submitOption(wrongOpt0.id))
+        store.advanceNext()
+
+        val q1 = store.currentQuestion!!
+        val wrongOpt1 = store.displayOptionsFor(q1).first { it.id != MorphologyOptionShuffler.correctOptionId(q1) }
+        assertFalse(store.submitOption(wrongOpt1.id))
+
+        // Switch from normal round to wrong-only round and IMMEDIATELY exit before answering
+        val wrongRound = store.startWrongOnlyRound(customSeed = 888999L)
+        assertTrue("startWrongOnlyRound must succeed when wrong items exist", wrongRound != null)
+        assertTrue("isWrongOnly must be true", wrongRound!!.isWrongOnly)
+        assertEquals(listOf(q0.id, q1.id), wrongRound.questionIds)
+        val expectedOptionsQ0 = store.displayOptionsFor(q0)
+        val expectedOptionsQ1 = store.displayOptionsFor(q1)
+
+        // Re-enter by creating a fresh store backed by the same persistence (simulating immediate exit & reopen)
+        val restored = MorphologyQuizRoundStore(
+            allQuestions = questions,
+            persistence = persistence,
+            seedGenerator = { 777777L }
+        )
+        assertTrue("Restored round must keep isWrongOnly flag", restored.snapshot.isWrongOnly)
+        assertEquals("Restored round must keep wrong-only questionIds", listOf(q0.id, q1.id), restored.snapshot.questionIds)
+        assertEquals("Restored round must keep exact roundSeed", 888999L, restored.snapshot.roundSeed)
+        assertEquals("Restored option order for q0 must match before exit", expectedOptionsQ0, restored.displayOptionsFor(q0))
+        assertEquals("Restored option order for q1 must match before exit", expectedOptionsQ1, restored.displayOptionsFor(q1))
     }
 }

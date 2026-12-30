@@ -59,6 +59,7 @@ import app.pangyi.android.core.AppPreferences
 import app.pangyi.android.core.ExportUtils
 import app.pangyi.android.core.MorphologyDataset
 import app.pangyi.android.core.MorphologyOptionShuffler
+import app.pangyi.android.core.MorphologyQuizRoundStore
 import app.pangyi.android.core.MorphologyParadigm
 import app.pangyi.android.core.RussianStressAnnotator
 import app.pangyi.android.core.RussianTextProcessor
@@ -446,20 +447,24 @@ private fun MorphologyQuizPane(
     tts: RussianTtsManager
 ) {
     if (dataset.questions.isEmpty()) return
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    var roundSeed by rememberSaveable { mutableStateOf(System.currentTimeMillis() xor 0x517cc1b7L) }
-    var idx by rememberSaveable { mutableIntStateOf(0) }
-    var pickedOptionId by rememberSaveable { mutableStateOf<String?>(null) }
-    var answeredTotal by rememberSaveable { mutableIntStateOf(0) }
-    var correctTotal by rememberSaveable { mutableIntStateOf(0) }
-    var streak by rememberSaveable { mutableIntStateOf(0) }
-    val safeIdx = idx % dataset.questions.size
-    val q = dataset.questions[safeIdx]
-    val displayOptions = remember(q.id, roundSeed) {
-        MorphologyOptionShuffler.shuffleOptions(q, roundSeed)
+    val roundStore = remember(dataset.questions) {
+        MorphologyQuizRoundStore.fromContext(context, dataset.questions)
+    }
+    var roundSnapshot by remember(roundStore) { mutableStateOf(roundStore.snapshot) }
+    var pickedOptionId by rememberSaveable(roundSnapshot.currentIndex, roundSnapshot.roundSeed, roundSnapshot.isWrongOnly) {
+        mutableStateOf<String?>(null)
+    }
+    val activeQuestions = remember(roundStore, roundSnapshot) { roundStore.activeQuestions }
+    if (activeQuestions.isEmpty()) return
+    val safeIdx = roundSnapshot.currentIndex.coerceIn(0, activeQuestions.lastIndex)
+    val q = activeQuestions[safeIdx]
+    val displayOptions = remember(q.id, roundSnapshot.roundSeed) {
+        MorphologyOptionShuffler.shuffleOptions(q, roundSnapshot.roundSeed)
     }
     val correctId = MorphologyOptionShuffler.correctOptionId(q)
-    val progress = (safeIdx + 1).toFloat() / dataset.questions.size.toFloat()
+    val progress = (safeIdx + 1).toFloat() / activeQuestions.size.toFloat()
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
@@ -471,16 +476,45 @@ private fun MorphologyQuizPane(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                "第 ${safeIdx + 1} / ${dataset.questions.size} 题",
+                if (roundSnapshot.isWrongOnly) {
+                    "错题专练 · 第 ${safeIdx + 1} / ${activeQuestions.size} 题"
+                } else {
+                    "第 ${safeIdx + 1} / ${activeQuestions.size} 题"
+                },
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                "答对 $correctTotal / $answeredTotal · 连胜 $streak",
+                "答对 ${roundSnapshot.correctTotal} / ${roundSnapshot.answeredTotal} · 连胜 ${roundSnapshot.streak}",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.secondary
             )
+        }
+        if (roundSnapshot.wrongQuestionIds.isNotEmpty() || roundSnapshot.isWrongOnly) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!roundSnapshot.isWrongOnly && roundSnapshot.wrongQuestionIds.isNotEmpty()) {
+                    OutlinedButton(
+                        onClick = {
+                            haptic.pangyiTap(prefs.hapticsEnabled)
+                            pickedOptionId = null
+                            roundStore.startWrongOnlyRound()?.let { roundSnapshot = it }
+                        }
+                    ) {
+                        Text("只练错题 (${roundSnapshot.wrongQuestionIds.size})")
+                    }
+                } else if (roundSnapshot.isWrongOnly) {
+                    OutlinedButton(
+                        onClick = {
+                            haptic.pangyiTap(prefs.hapticsEnabled)
+                            pickedOptionId = null
+                            roundSnapshot = roundStore.startNormalRound()
+                        }
+                    ) {
+                        Text("返回全量轮")
+                    }
+                }
+            }
         }
         LinearProgressIndicator(
             progress = { progress },
@@ -518,13 +552,11 @@ private fun MorphologyQuizPane(
             Card(
                 modifier = Modifier.fillMaxWidth().clickable(enabled = pickedOptionId == null) {
                     pickedOptionId = opt.id
-                    answeredTotal++
-                    if (MorphologyOptionShuffler.isCorrectSelection(q, opt.id)) {
-                        correctTotal++
-                        streak++
+                    val ok = roundStore.submitOption(opt.id)
+                    roundSnapshot = roundStore.snapshot
+                    if (ok) {
                         haptic.pangyiConfirm(prefs.hapticsEnabled)
                     } else {
-                        streak = 0
                         haptic.pangyiTap(prefs.hapticsEnabled)
                     }
                     tts.speak(opt.text, prefs.speechRate.toFloat(), false)
@@ -554,7 +586,7 @@ private fun MorphologyQuizPane(
                     onClick = {
                         haptic.pangyiTap(prefs.hapticsEnabled)
                         pickedOptionId = null
-                        idx++
+                        roundSnapshot = roundStore.advanceNext()
                     },
                     modifier = Modifier.weight(1f)
                 ) {
@@ -564,7 +596,11 @@ private fun MorphologyQuizPane(
                     onClick = {
                         haptic.pangyiTap(prefs.hapticsEnabled)
                         pickedOptionId = null
-                        roundSeed = (roundSeed * 6364136223846793005L + 1442695040888963407L) xor System.nanoTime()
+                        roundSnapshot = if (roundSnapshot.isWrongOnly) {
+                            roundStore.startWrongOnlyRound() ?: roundStore.startNormalRound()
+                        } else {
+                            roundStore.startNormalRound()
+                        }
                     }
                 ) {
                     Text("新一轮洗牌")
