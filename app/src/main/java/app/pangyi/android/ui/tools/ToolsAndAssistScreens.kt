@@ -89,6 +89,7 @@ fun ToolsAndAssistScreen(
     tts: RussianTtsManager,
     initialTab: Int = 0,
     onOpenTradeWorkbench: () -> Unit = {},
+    onOpenMuseumGuide: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
@@ -137,6 +138,14 @@ fun ToolsAndAssistScreen(
                         onOpenTradeWorkbench()
                     },
                     label = { Text("经贸工作台") }
+                )
+                FilterChip(
+                    selected = false,
+                    onClick = {
+                        haptic.pangyiTap(prefs.hapticsEnabled)
+                        onOpenMuseumGuide()
+                    },
+                    label = { Text("博物馆导览") }
                 )
             }
 

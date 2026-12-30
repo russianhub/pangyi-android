@@ -45,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import app.pangyi.android.core.AppPreferences
 import app.pangyi.android.core.ExportUtils
 import app.pangyi.android.core.MorphologyDataset
+import app.pangyi.android.core.MorphologyOptionShuffler
 import app.pangyi.android.core.MorphologyParadigm
 import app.pangyi.android.core.RussianStressAnnotator
 import app.pangyi.android.core.RussianTextProcessor
@@ -445,13 +447,18 @@ private fun MorphologyQuizPane(
 ) {
     if (dataset.questions.isEmpty()) return
     val haptic = LocalHapticFeedback.current
-    var idx by remember { mutableIntStateOf(0) }
-    var picked by remember { mutableStateOf<Int?>(null) }
-    var answeredTotal by remember { mutableIntStateOf(0) }
-    var correctTotal by remember { mutableIntStateOf(0) }
-    var streak by remember { mutableIntStateOf(0) }
+    var roundSeed by rememberSaveable { mutableStateOf(System.currentTimeMillis() xor 0x517cc1b7L) }
+    var idx by rememberSaveable { mutableIntStateOf(0) }
+    var pickedOptionId by rememberSaveable { mutableStateOf<String?>(null) }
+    var answeredTotal by rememberSaveable { mutableIntStateOf(0) }
+    var correctTotal by rememberSaveable { mutableIntStateOf(0) }
+    var streak by rememberSaveable { mutableIntStateOf(0) }
     val safeIdx = idx % dataset.questions.size
     val q = dataset.questions[safeIdx]
+    val displayOptions = remember(q.id, roundSeed) {
+        MorphologyOptionShuffler.shuffleOptions(q, roundSeed)
+    }
+    val correctId = MorphologyOptionShuffler.correctOptionId(q)
     val progress = (safeIdx + 1).toFloat() / dataset.questions.size.toFloat()
 
     Column(
@@ -501,18 +508,18 @@ private fun MorphologyQuizPane(
                 Text(q.promptZh, style = MaterialTheme.typography.bodyLarge)
             }
         }
-        q.options.forEachIndexed { oIdx, opt ->
+        displayOptions.forEach { opt ->
             val bg = when {
-                picked == null -> MaterialTheme.colorScheme.surfaceVariant
-                oIdx == q.answerIndex -> MaterialTheme.colorScheme.primaryContainer
-                oIdx == picked -> MaterialTheme.colorScheme.errorContainer
+                pickedOptionId == null -> MaterialTheme.colorScheme.surfaceVariant
+                opt.id == correctId -> MaterialTheme.colorScheme.primaryContainer
+                opt.id == pickedOptionId -> MaterialTheme.colorScheme.errorContainer
                 else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
             }
             Card(
-                modifier = Modifier.fillMaxWidth().clickable(enabled = picked == null) {
-                    picked = oIdx
+                modifier = Modifier.fillMaxWidth().clickable(enabled = pickedOptionId == null) {
+                    pickedOptionId = opt.id
                     answeredTotal++
-                    if (oIdx == q.answerIndex) {
+                    if (MorphologyOptionShuffler.isCorrectSelection(q, opt.id)) {
                         correctTotal++
                         streak++
                         haptic.pangyiConfirm(prefs.hapticsEnabled)
@@ -520,26 +527,48 @@ private fun MorphologyQuizPane(
                         streak = 0
                         haptic.pangyiTap(prefs.hapticsEnabled)
                     }
-                    tts.speak(opt, prefs.speechRate.toFloat(), false)
+                    tts.speak(opt.text, prefs.speechRate.toFloat(), false)
                 },
                 colors = CardDefaults.cardColors(containerColor = bg)
             ) {
-                StressedRussianText(text = opt, prefs = prefs, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodyLarge)
+                StressedRussianText(text = opt.text, prefs = prefs, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodyLarge)
             }
         }
-        if (picked != null) {
+        if (pickedOptionId != null) {
+            val isCorrect = MorphologyOptionShuffler.isCorrectSelection(q, pickedOptionId!!)
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-                Text(q.whyZh, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium)
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (!isCorrect) {
+                        Text(
+                            "正确答案：${MorphologyOptionShuffler.correctOptionText(q)}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Text(q.whyZh, style = MaterialTheme.typography.bodyMedium)
+                }
             }
-            Button(
-                onClick = {
-                    haptic.pangyiTap(prefs.hapticsEnabled)
-                    picked = null
-                    idx++
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("下一题")
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        haptic.pangyiTap(prefs.hapticsEnabled)
+                        pickedOptionId = null
+                        idx++
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("下一题")
+                }
+                OutlinedButton(
+                    onClick = {
+                        haptic.pangyiTap(prefs.hapticsEnabled)
+                        pickedOptionId = null
+                        roundSeed = (roundSeed * 6364136223846793005L + 1442695040888963407L) xor System.nanoTime()
+                    }
+                ) {
+                    Text("新一轮洗牌")
+                }
             }
         }
         Spacer(Modifier.height(16.dp))
