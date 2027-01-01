@@ -285,8 +285,10 @@ object PangyiErrorMapper {
                 if (ru) "Код активации не найден." else "兑换码不存在，请核对是否输入有误。"
             "redeem_code_revoked", "redeem_code_expired" ->
                 if (ru) "Код активации истёк или аннулирован." else "该兑换码已过期或已作废。"
-            "redeem_code_exhausted", "redeem_code_already_used_by_user" ->
+            "redeem_code_exhausted", "redeem_code_already_used_by_user", "redeem_code_already_used" ->
                 if (ru) "Этот код уже был использован." else "该兑换码已被使用或达到兑换次数上限。"
+            "billing_disabled" ->
+                if (ru) "Сервис активации временно отключён." else "会员激活服务暂未开放，请稍后再试。"
             "upstream_translation_timeout" ->
                 if (ru) "Время ожидания перевода истекло. Попробуйте снова." else "在线翻译响应超时，原输入已保留，请重试或使用离线辅译。"
             "upstream_translation_failed", "empty_upstream_translation", "provider_unconfigured" ->
@@ -310,7 +312,8 @@ object PangyiErrorMapper {
 }
 
 class CloudAccountClient(
-    private val baseUrl: String = DEFAULT_CLOUD_API_BASE_URL
+    private val baseUrl: String = DEFAULT_CLOUD_API_BASE_URL,
+    private val ru: Boolean = false
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -511,11 +514,12 @@ class CloudAccountClient(
                         throw CloudSyncConflictException(conflict)
                     }
                     throw IllegalStateException(
-                        PangyiErrorMapper.toUserMessage(code, errMsg?.error, errMsg?.message)
+                        PangyiErrorMapper.toUserMessage(code, errMsg?.error, errMsg?.message, ru = ru)
                     )
                 }
             } catch (e: SocketTimeoutException) {
-                throw IllegalStateException(PangyiErrorMapper.toUserMessage(504, "upstream_translation_timeout"))
+                val timeoutCode = if (path == "/v1/translate") "upstream_translation_timeout" else null
+                throw IllegalStateException(PangyiErrorMapper.toUserMessage(504, timeoutCode, ru = ru))
             } finally {
                 conn.disconnect()
             }

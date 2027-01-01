@@ -96,7 +96,7 @@ fun ProMembershipScreen(
         AppThemePreference.DARK -> true
     }
     val cardBorder = if (isDark) PangyiCardBorderDark else PangyiCardBorderLight
-    val client = remember(prefs.cloudApiBaseUrl) { CloudAccountClient(prefs.cloudApiBaseUrl) }
+    val client = remember(prefs.cloudApiBaseUrl, ru) { CloudAccountClient(prefs.cloudApiBaseUrl, ru = ru) }
 
     var redeemCode by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
