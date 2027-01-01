@@ -98,4 +98,20 @@ class ProEntitlementTest {
         assertTrue(csv.startsWith("\uFEFFRussian,Stressed,Chinese,Stage"))
         assertTrue(csv.contains("\"词, \"\"核心\"\"义\""))
     }
+
+    @Test
+    fun errorMapperLocalizesBillingAndSeparatesGeneralTimeoutFromTranslateTimeout() {
+        val billingTimeoutZh = app.pangyi.android.core.PangyiErrorMapper.toUserMessage(504, null, null, ru = false)
+        assertTrue(billingTimeoutZh.contains("网络请求超时"))
+        assertFalse(billingTimeoutZh.contains("在线翻译"))
+
+        val translateTimeoutZh = app.pangyi.android.core.PangyiErrorMapper.toUserMessage(504, "upstream_translation_timeout", null, ru = false)
+        assertTrue(translateTimeoutZh.contains("在线翻译响应超时"))
+
+        val usedRu = app.pangyi.android.core.PangyiErrorMapper.toUserMessage(409, "redeem_code_already_used", null, ru = true)
+        assertTrue(usedRu.contains("использован"))
+
+        val disabledZh = app.pangyi.android.core.PangyiErrorMapper.toUserMessage(503, "billing_disabled", null, ru = false)
+        assertTrue(disabledZh.contains("暂未开放"))
+    }
 }
