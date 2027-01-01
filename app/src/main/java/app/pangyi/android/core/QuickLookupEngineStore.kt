@@ -221,19 +221,52 @@ object QuickLookupEngineStore {
     fun customEngineCount(all: List<QuickLookupTool>): Int =
         all.count { !it.isBuiltIn }
 
+    fun normalizedCustomUrlTemplate(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return null
+        val lower = trimmed.lowercase()
+        val candidate = when {
+            lower.startsWith("http://") || lower.startsWith("https://") -> trimmed
+            trimmed.contains("://") -> return null
+            trimmed.contains(':') -> {
+                val idx = trimmed.indexOf(':')
+                val before = trimmed.substring(0, idx)
+                val after = trimmed.substring(idx + 1)
+                val portPrefix = after.takeWhile { it.isDigit() }
+                if (!before.contains('.') || portPrefix.isEmpty()) return null
+                "https://$trimmed"
+            }
+            else -> "https://$trimmed"
+        }
+        val probe = candidate.replace("{word}", "test")
+        val uri = runCatching { URI(probe) }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase() ?: return null
+        val host = uri.host ?: return null
+        if (scheme != "http" && scheme != "https") return null
+        if (!host.contains('.') || host.startsWith('.') || host.endsWith('.')) return null
+        return candidate
+    }
+
+    fun isValidCustomUrlTemplate(raw: String): Boolean =
+        normalizedCustomUrlTemplate(raw) != null
+
+    private fun isSafeHttpUrl(raw: String): Boolean {
+        val uri = runCatching { URI(raw) }.getOrNull() ?: return false
+        val scheme = uri.scheme?.lowercase() ?: return false
+        return (scheme == "http" || scheme == "https") && !uri.host.isNullOrBlank()
+    }
+
     fun makeCustomWebTool(
         title: String,
         urlTemplate: String,
         palette: QuickLookupPalette = QuickLookupPalette.OCEAN
     ): QuickLookupTool {
         val cleanTitle = title.trim().ifEmpty { "自定义词典" }
-        var cleanTpl = urlTemplate.trim()
-        if (cleanTpl.isNotEmpty() && !cleanTpl.contains("://")) {
-            cleanTpl = "https://$cleanTpl"
-        }
+        val cleanTpl = normalizedCustomUrlTemplate(urlTemplate) ?: urlTemplate.trim()
         val home = runCatching {
             val uri = URI(cleanTpl.replace("{word}", ""))
-            if (!uri.scheme.isNullOrBlank() && !uri.host.isNullOrBlank()) "${uri.scheme}://${uri.host}/" else null
+            val scheme = uri.scheme?.lowercase()
+            if ((scheme == "http" || scheme == "https") && !uri.host.isNullOrBlank()) "$scheme://${uri.host}/" else null
         }.getOrNull()
         return QuickLookupTool(
             id = "custom.${UUID.randomUUID().toString().lowercase()}",
@@ -255,13 +288,15 @@ object QuickLookupEngineStore {
         if (tool.kind != QuickLookupToolKind.WEB) return null
         val trimmed = query.trim().replace("\u0301", "")
         if (trimmed.isEmpty()) {
-            return tool.homeURL ?: tool.urlTemplate?.replace("{word}", "")
+            val fallback = tool.homeURL ?: tool.urlTemplate?.replace("{word}", "") ?: return null
+            return fallback.takeIf { isSafeHttpUrl(it) }
         }
         val useReverse = isMostlyCJK(trimmed) && !RussianTextProcessor.containsCyrillic(trimmed)
         val tpl = (if (useReverse) tool.reverseUrlTemplate else tool.urlTemplate) ?: tool.urlTemplate ?: return null
         if (tpl.isBlank()) return null
         val encoded = URLEncoder.encode(trimmed, "UTF-8").replace("+", "%20")
-        return if (tpl.contains("{word}")) tpl.replace("{word}", encoded) else tpl + encoded
+        val resolved = if (tpl.contains("{word}")) tpl.replace("{word}", encoded) else tpl + encoded
+        return resolved.takeIf { isSafeHttpUrl(it) }
     }
 
     fun isMostlyCJK(text: String): Boolean =

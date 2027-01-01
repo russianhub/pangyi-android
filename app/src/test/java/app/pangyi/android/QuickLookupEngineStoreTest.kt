@@ -44,6 +44,20 @@ class QuickLookupEngineStoreTest {
     }
 
     @Test
+    fun rejectsUnsafeSchemesAndMalformedCustomUrlTemplates() {
+        assertTrue(QuickLookupEngineStore.isValidCustomUrlTemplate("ruscorpora.ru/search?q={word}"))
+        assertTrue(QuickLookupEngineStore.isValidCustomUrlTemplate("https://bkrs.info/slovo.php?ch={word}"))
+        assertTrue(!QuickLookupEngineStore.isValidCustomUrlTemplate("javascript:alert(1)"))
+        assertTrue(!QuickLookupEngineStore.isValidCustomUrlTemplate("file:///etc/passwd"))
+        assertTrue(!QuickLookupEngineStore.isValidCustomUrlTemplate("data:text/html,hi"))
+        assertTrue(!QuickLookupEngineStore.isValidCustomUrlTemplate("not a url"))
+
+        val malicious = QuickLookupEngineStore.makeCustomWebTool("Evil", "javascript:alert({word})")
+        assertEquals(null, QuickLookupEngineStore.resolveUrl(malicious, "дом"))
+        assertEquals(null, QuickLookupEngineStore.resolveUrl(malicious, ""))
+    }
+
+    @Test
     fun mnemonicEngineBreaksDownPrefixRootSuffixEnding() {
         val card = RussianMnemonicEngine.analyze("переводчик", "名词 翻译员")
         assertTrue(card.pieces.any { it.kind == MorphemeKind.PREFIX && it.text == "пере-" })

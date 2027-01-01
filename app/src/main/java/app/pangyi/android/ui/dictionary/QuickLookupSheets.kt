@@ -463,7 +463,11 @@ fun QuickLookupEngineManagerSheet(
                     ) {
                         Text(if (ru) "Добавить свой сайт" else "添加自定义词典 / AI 网址", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         Text(
-                            text = if (prefs.isProActive) "Pro 无限" else "免费 $customCount/2",
+                            text = if (prefs.isProActive) {
+                                if (ru) "Pro безлимит" else "Pro 无限"
+                            } else {
+                                if (ru) "Бесплатно $customCount/2" else "免费 $customCount/2"
+                            },
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -471,15 +475,15 @@ fun QuickLookupEngineManagerSheet(
                     }
                     OutlinedTextField(
                         value = newTitle,
-                        onValueChange = { newTitle = it },
-                        label = { Text(if (ru) "Название" else "名称（如：俄语语料库）") },
+                        onValueChange = { newTitle = it; gateError = null },
+                        label = { Text(if (ru) "Название (напр. Ruscorpora)" else "名称（如：俄语语料库）") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = newUrl,
-                        onValueChange = { newUrl = it },
-                        label = { Text("URL 模板（用 {word} 代表查询词）") },
+                        onValueChange = { newUrl = it; gateError = null },
+                        label = { Text(if (ru) "URL-шаблон (с {word} вместо слова)" else "URL 模板（用 {word} 代表查询词）") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -500,7 +504,15 @@ fun QuickLookupEngineManagerSheet(
                         Button(
                             onClick = {
                                 if (newTitle.isBlank() || newUrl.isBlank()) {
-                                    gateError = "请填写名称与网址模板"
+                                    gateError = if (ru) "Заполните название и URL-шаблон" else "请填写名称与网址模板"
+                                    return@Button
+                                }
+                                if (!QuickLookupEngineStore.isValidCustomUrlTemplate(newUrl)) {
+                                    gateError = if (ru) {
+                                        "Введите корректный http/https URL (напр. ruscorpora.ru/search?q={word})"
+                                    } else {
+                                        "请输入有效的 http/https 网址模板（如 ruscorpora.ru/search?q={word}）"
+                                    }
                                     return@Button
                                 }
                                 gateError = null
