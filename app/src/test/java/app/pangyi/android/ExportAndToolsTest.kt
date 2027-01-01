@@ -42,6 +42,28 @@ class ExportAndToolsTest {
     }
 
     @Test
+    fun buildVocabCsv_neutralizesSpreadsheetFormulaInjection() {
+        val items = listOf(
+            SavedVocabItem("1", "=CMD|' /C calc'!A0", "+7 (495) 123-45-67", "@danger, \"quoted\""),
+            SavedVocabItem("2", "-ий", "  =SUM(A1:A2)", "обычное слово")
+        )
+        val csv = ExportUtils.buildVocabCsv(items, isPro = true)
+        val lines = csv.split("\r\n").filter { it.isNotEmpty() }
+        assertEquals(3, lines.size)
+        assertTrue(lines[1].startsWith("'=CMD|' /C calc'!A0,'+7 (495) 123-45-67,\"'@danger, \"\"quoted\"\"\""))
+        assertTrue(lines[2].startsWith("'-ий,'  =SUM(A1:A2),обычное слово"))
+    }
+
+    @Test
+    fun buildVocabMarkdown_fallsBackToLemmaAndEscapesPipesAndNewlines() {
+        val items = listOf(
+            SavedVocabItem("1", "дом", "", "家 | 房子\n第二行")
+        )
+        val md = ExportUtils.buildVocabMarkdown(items, isPro = true)
+        assertTrue(md.contains("| дом | 家 / 房子 第二行 | Stage 0 |"))
+    }
+
+    @Test
     fun transliterateToRussian_convertsPinyinNames() {
         val ru = ExportUtils.transliterateToRussian("Zhang Wei")
         assertTrue(ru.startsWith("Чжан"))

@@ -51,10 +51,29 @@ class QuickLookupEngineStoreTest {
         assertTrue(!QuickLookupEngineStore.isValidCustomUrlTemplate("file:///etc/passwd"))
         assertTrue(!QuickLookupEngineStore.isValidCustomUrlTemplate("data:text/html,hi"))
         assertTrue(!QuickLookupEngineStore.isValidCustomUrlTemplate("not a url"))
+        assertTrue(!QuickLookupEngineStore.isValidCustomUrlTemplate("https://bkrs.info@evil.com/q={word}"))
+        assertTrue(!QuickLookupEngineStore.isValidCustomUrlTemplate("https://user:pass@bkrs.info/q={word}"))
 
         val malicious = QuickLookupEngineStore.makeCustomWebTool("Evil", "javascript:alert({word})")
         assertEquals(null, QuickLookupEngineStore.resolveUrl(malicious, "дом"))
         assertEquals(null, QuickLookupEngineStore.resolveUrl(malicious, ""))
+
+        val spoofed = QuickLookupEngineStore.makeCustomWebTool("Spoof", "https://bkrs.info@evil.com/q={word}")
+        assertEquals(null, QuickLookupEngineStore.resolveUrl(spoofed, "дом"))
+    }
+
+    @Test
+    fun prependCustomToolPinsNewEngineIntoSixCardDockAndLocalizesSubtitles() {
+        val custom = QuickLookupEngineStore.makeCustomWebTool("Ruscorpora", "ruscorpora.ru/search?q={word}")
+        val updated = QuickLookupEngineStore.prependCustomTool(QuickLookupEngineStore.defaultTools, custom)
+        val dock = QuickLookupEngineStore.dockTools(updated)
+        assertEquals(6, dock.size)
+        assertEquals(custom.id, dock.first().id)
+        assertEquals(QuickLookupToolKind.SETTINGS, dock.last().kind)
+
+        val bkrs = QuickLookupEngineStore.defaultTools.first { it.id == "builtin.bkrs" }
+        assertTrue(bkrs.subtitle(true).contains("словарь"))
+        assertEquals(custom.subtitleZh, custom.subtitle(true))
     }
 
     @Test
@@ -63,5 +82,9 @@ class QuickLookupEngineStoreTest {
         assertTrue(card.pieces.any { it.kind == MorphemeKind.PREFIX && it.text == "пере-" })
         assertTrue(card.formulaSummary.contains("+"))
         assertTrue(card.copyableSummary.contains("переводчик"))
+        assertEquals("Приставка", MorphemeKind.PREFIX.label(true))
+        assertEquals("Корень", MorphemeKind.ROOT.label(true))
+        assertEquals("Суффикс", MorphemeKind.SUFFIX.label(true))
+        assertEquals("Окончание", MorphemeKind.ENDING.label(true))
     }
 }

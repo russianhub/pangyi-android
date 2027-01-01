@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -41,6 +42,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -221,7 +223,7 @@ fun MnemonicCardSheet(
                             border = BorderStroke(1.dp, chipTint.copy(alpha = 0.35f))
                         ) {
                             Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                                Text(piece.kind.labelZh, fontSize = 10.sp, color = chipTint, fontWeight = FontWeight.Bold)
+                                Text(piece.kind.label(ru), fontSize = 10.sp, color = chipTint, fontWeight = FontWeight.Bold)
                                 Text(piece.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                 Text(piece.meaningZh, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -230,9 +232,9 @@ fun MnemonicCardSheet(
                 }
             }
 
-            MnemonicInfoCard(title = "🧠 核心记忆法", body = card.memoryHook)
-            MnemonicInfoCard(title = "📐 语法搭配提示", body = card.grammarCue)
-            MnemonicInfoCard(title = "⏱️ 30 秒速记动作", body = card.practiceTip)
+            MnemonicInfoCard(title = if (ru) "🧠 Приём запоминания" else "🧠 核心记忆法", body = card.memoryHook)
+            MnemonicInfoCard(title = if (ru) "📐 Грамматика и употребление" else "📐 语法搭配提示", body = card.grammarCue)
+            MnemonicInfoCard(title = if (ru) "⏱️ Закрепление за 30 сек" else "⏱️ 30 秒速记动作", body = card.practiceTip)
         }
     }
 }
@@ -255,7 +257,8 @@ private fun MnemonicInfoCard(title: String, body: String) {
 fun MorphologyGuideCard(
     guide: SynthesizedLexemeGuide,
     isDark: Boolean,
-    tts: RussianTtsManager
+    tts: RussianTtsManager,
+    ru: Boolean = false
 ) {
     val cardBorder = if (isDark) PangyiCardBorderDark else PangyiCardBorderLight
     val grammar = guide.grammar
@@ -274,7 +277,7 @@ fun MorphologyGuideCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("🧩 离线变格 / 变位表", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(if (ru) "🧩 Склонение и спряжение" else "🧩 离线变格 / 变位表", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 if (grammar != null) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
@@ -296,9 +299,9 @@ fun MorphologyGuideCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("格", modifier = Modifier.weight(1.1f), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("单数", modifier = Modifier.weight(1.4f), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("复数", modifier = Modifier.weight(1.1f), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (ru) "Падеж" else "格", modifier = Modifier.weight(1.1f), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (ru) "Ед. ч." else "单数", modifier = Modifier.weight(1.4f), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (ru) "Мн. ч." else "复数", modifier = Modifier.weight(1.1f), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 grammar.nounCases.forEach { row ->
                     Row(
@@ -336,13 +339,13 @@ fun MorphologyGuideCard(
             }
 
             grammar?.pastForms?.let { past ->
-                Text("过去时：$past", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (ru) "Прошедшее время: $past" else "过去时：$past", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             grammar?.imperative?.let { imp ->
-                Text("命令式：$imp", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (ru) "Повелительное: $imp" else "命令式：$imp", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             grammar?.usageRule?.let { rule ->
-                Text("说明：$rule", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (ru) "Пояснение: $rule" else "说明：$rule", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             guide.usagePoints.forEach { tip ->
                 Text("• $tip", fontSize = 12.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -361,6 +364,7 @@ fun UniversalMorphologySheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val ru = prefs.usesRussianUi
     val guide = remember(lexeme) { RussianMorphologySynthesizer.synthesize(lexeme) }
 
     ModalBottomSheet(
@@ -397,9 +401,13 @@ fun UniversalMorphologySheet(
             }
 
             if (guide != null) {
-                MorphologyGuideCard(guide = guide, isDark = isDark, tts = tts)
+                MorphologyGuideCard(guide = guide, isDark = isDark, tts = tts, ru = ru)
             } else {
-                Text("请输入单个俄语词（如 книга、читать、политический）查看完整离线变格与变位。", fontSize = 13.sp)
+                Text(
+                    if (ru) "Введите русское слово (напр. книга, читать, политический), чтобы увидеть таблицу форм офлайн."
+                    else "请输入单个俄语词（如 книга、читать、политический）查看完整离线变格与变位。",
+                    fontSize = 13.sp
+                )
             }
         }
     }
@@ -415,15 +423,56 @@ fun QuickLookupEngineManagerSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val ru = prefs.usesRussianUi
     var workingTools by remember(tools) { mutableStateOf(tools) }
     var newTitle by remember { mutableStateOf("") }
     var newUrl by remember { mutableStateOf("") }
     var gateError by remember { mutableStateOf<String?>(null) }
+    var showResetConfirm by remember { mutableStateOf(false) }
 
+    val activeCount = remember(workingTools) {
+        workingTools.count { it.kind != QuickLookupToolKind.SETTINGS && it.isEnabled }
+    }
     val customCount = remember(workingTools) { QuickLookupEngineStore.customEngineCount(workingTools) }
     val canAddMore = prefs.proEntitlement.canAddCustomEngine(customCount)
+
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            title = {
+                Text(
+                    if (ru) "Сбросить настройки панели поиска?" else "确认恢复默认 6 格配置？",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    if (ru) "Все пользовательские сайты и порядок кнопок будут сброшены к стандартным."
+                    else "将清空已添加的自定义查词网址，并恢复默认的 6 格工具坞排序。"
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showResetConfirm = false
+                        val reset = QuickLookupEngineStore.defaultTools
+                        workingTools = reset
+                        onSaveTools(reset)
+                        haptic.pangyiConfirm(prefs.hapticsEnabled)
+                    }
+                ) {
+                    Text(if (ru) "Сбросить" else "确认恢复默认")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) {
+                    Text(if (ru) "Отмена" else "取消")
+                }
+            }
+        )
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -444,7 +493,8 @@ fun QuickLookupEngineManagerSheet(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = if (ru) "Первые 5 включённых инструментов отображаются на главной." else "前 5 个已开启的工具将固定在首页搜索栏下方，第 6 格固定为设置入口。",
+                text = if (ru) "Первые 5 включённых инструментов отображаются на главной (активно: $activeCount)."
+                else "前 5 个已开启的工具将固定在首页搜索栏下方，第 6 格固定为设置入口（当前已启用 $activeCount 个）。",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -517,19 +567,22 @@ fun QuickLookupEngineManagerSheet(
                                 }
                                 gateError = null
                                 val created = QuickLookupEngineStore.makeCustomWebTool(newTitle, newUrl)
-                                val updated = workingTools.filterNot { it.kind == QuickLookupToolKind.SETTINGS } +
-                                    created +
-                                    workingTools.filter { it.kind == QuickLookupToolKind.SETTINGS }
+                                val updated = QuickLookupEngineStore.prependCustomTool(workingTools, created)
                                 workingTools = updated
                                 onSaveTools(updated)
                                 haptic.pangyiConfirm(prefs.hapticsEnabled)
+                                Toast.makeText(
+                                    context,
+                                    if (ru) "Добавлено и закреплено вверху панели" else "已添加并置顶到 6 格工具坞",
+                                    Toast.LENGTH_SHORT
+                                ).show()
                                 newTitle = ""
                                 newUrl = ""
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = null)
-                            Text(if (ru) "Добавить в док" else "添加到查词坞")
+                            Text(if (ru) "Добавить и закрепить вверху" else "添加并置顶到 6 格工具坞")
                         }
                     }
                 }
@@ -552,7 +605,7 @@ fun QuickLookupEngineManagerSheet(
                         Text(tool.badgeSymbol, fontSize = 18.sp)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(if (ru) tool.titleRu else tool.titleZh, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                            Text(tool.subtitleZh, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(tool.subtitle(ru), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         if (!tool.isBuiltIn) {
                             IconButton(onClick = {
@@ -579,11 +632,7 @@ fun QuickLookupEngineManagerSheet(
             }
 
             OutlinedButton(
-                onClick = {
-                    val reset = QuickLookupEngineStore.defaultTools
-                    workingTools = reset
-                    onSaveTools(reset)
-                },
+                onClick = { showResetConfirm = true },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(if (ru) "Сбросить по умолчанию" else "恢复默认 6 格配置")
@@ -592,9 +641,24 @@ fun QuickLookupEngineManagerSheet(
     }
 }
 
-fun launchQuickLookupWebUrl(context: Context, tool: QuickLookupTool, query: String) {
-    val target = QuickLookupEngineStore.resolveUrl(tool, query) ?: return
-    runCatching {
+fun launchQuickLookupWebUrl(context: Context, tool: QuickLookupTool, query: String, ru: Boolean = false) {
+    val target = QuickLookupEngineStore.resolveUrl(tool, query)
+    if (target == null) {
+        Toast.makeText(
+            context,
+            if (ru) "Недопустимый URL движка" else "查词网址格式无效，请在引擎设置中检查",
+            Toast.LENGTH_SHORT
+        ).show()
+        return
+    }
+    val opened = runCatching {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)))
+    }.isSuccess
+    if (!opened) {
+        Toast.makeText(
+            context,
+            if (ru) "Не удалось открыть браузер" else "未检测到可用浏览器，无法打开外部网址",
+            Toast.LENGTH_SHORT
+        ).show()
     }
 }

@@ -15,10 +15,10 @@ import java.io.File
  */
 object ExportUtils {
 
-    fun copyText(context: Context, label: String, text: String) {
+    fun copyText(context: Context, label: String, text: String, ru: Boolean = false) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText(label, text))
-        Toast.makeText(context, "已复制到剪贴板", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, if (ru) "Скопировано в буфер обмена" else "已复制到剪贴板", Toast.LENGTH_SHORT).show()
     }
 
     fun sharePlainText(context: Context, subject: String, content: String) {
@@ -28,7 +28,9 @@ object ExportUtils {
             putExtra(Intent.EXTRA_TEXT, content)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(Intent.createChooser(intent, subject))
+        runCatching {
+            context.startActivity(Intent.createChooser(intent, subject))
+        }
     }
 
     const val FREE_EXPORT_LIMIT = 20
@@ -44,7 +46,13 @@ object ExportUtils {
         }
 
     private fun csvEscape(raw: String): String {
-        val clean = raw.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+        var clean = raw.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+        val firstNonSpace = clean.dropWhile { it == ' ' || it == '\t' }.firstOrNull()
+        if (firstNonSpace != null &&
+            (firstNonSpace == '=' || firstNonSpace == '+' || firstNonSpace == '-' || firstNonSpace == '@' || clean.startsWith('\t'))
+        ) {
+            clean = "'$clean"
+        }
         return if (clean.contains(",") || clean.contains("\"")) {
             "\"${clean.replace("\"", "\"\"")}\""
         } else {
@@ -69,6 +77,9 @@ object ExportUtils {
         }
     }
 
+    private fun markdownCellEscape(raw: String): String =
+        raw.replace("\r\n", " ").replace("\n", " ").replace("\r", " ").replace("|", "/").trim()
+
     fun buildVocabMarkdown(vocab: List<SavedVocabItem>, isPro: Boolean = true): String = buildString {
         val slice = sliceForTier(vocab, isPro)
         appendLine("# 旁译俄语 · 生词本导出（共 ${slice.size} 词）")
@@ -76,7 +87,9 @@ object ExportUtils {
         appendLine("| 俄语（含重音） | 中文释义 | 复习阶段 |")
         appendLine("|---|---|---|")
         slice.forEach {
-            appendLine("| ${it.stress} | ${it.gloss.replace("|", "/")} | Stage ${it.stage} |")
+            val stressed = markdownCellEscape(it.stress.ifBlank { it.lemma })
+            val gloss = markdownCellEscape(it.gloss)
+            appendLine("| $stressed | $gloss | Stage ${it.stage} |")
         }
     }
 

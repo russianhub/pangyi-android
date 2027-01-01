@@ -478,7 +478,7 @@ fun ReviewScreen(
                                 val count = ExportUtils.sliceForTier(visibleVocab, prefs.isProActive).size
                                 ExportUtils.sharePlainText(
                                     context,
-                                    "旁译 Anki 生词导出 ($count 词 .tsv)",
+                                    if (ru) "Экспорт Pangyi для Anki ($count сл., .tsv)" else "旁译 Anki 生词导出 ($count 词 .tsv)",
                                     ExportUtils.buildAnkiTsv(visibleVocab, isPro = prefs.isProActive)
                                 )
                             },
@@ -492,7 +492,7 @@ fun ReviewScreen(
                                 val count = ExportUtils.sliceForTier(visibleVocab, prefs.isProActive).size
                                 ExportUtils.sharePlainText(
                                     context,
-                                    "旁译表格导出 ($count 词 .csv)",
+                                    if (ru) "Экспорт таблицы Pangyi ($count сл., .csv)" else "旁译表格导出 ($count 词 .csv)",
                                     ExportUtils.buildVocabCsv(visibleVocab, isPro = prefs.isProActive)
                                 )
                             },
@@ -504,7 +504,7 @@ fun ReviewScreen(
                             onClick = {
                                 ExportUtils.sharePlainText(
                                     context,
-                                    "旁译 Markdown 生词本",
+                                    if (ru) "Словарь Pangyi в Markdown" else "旁译 Markdown 生词本",
                                     ExportUtils.buildVocabMarkdown(visibleVocab, isPro = prefs.isProActive)
                                 )
                             },
