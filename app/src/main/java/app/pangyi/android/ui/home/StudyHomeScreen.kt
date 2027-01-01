@@ -375,7 +375,7 @@ fun StudyHomeScreen(
                             }
                         }
                         app.pangyi.android.core.QuickLookupToolKind.WEB -> {
-                            app.pangyi.android.ui.dictionary.launchQuickLookupWebUrl(context, tool, activeWord)
+                            app.pangyi.android.ui.dictionary.launchQuickLookupWebUrl(context, tool, activeWord, ru = ru)
                         }
                         app.pangyi.android.core.QuickLookupToolKind.SETTINGS -> {
                             showEngineManager = true

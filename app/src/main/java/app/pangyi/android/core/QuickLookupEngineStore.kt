@@ -46,7 +46,25 @@ data class QuickLookupTool(
     val homeURL: String? = null,
     val isEnabled: Boolean = true,
     val isBuiltIn: Boolean = true
-)
+) {
+    fun subtitle(ru: Boolean): String {
+        if (!ru) return subtitleZh
+        return when (id) {
+            "builtin.mnemonic" -> "Разбор по составу, корни и подсказки (офлайн)"
+            "builtin.morphology" -> "Склонение, спряжение и озвучка"
+            "builtin.bkrs" -> "Большой китайско-русский словарь (быстрый поиск)"
+            "builtin.qianyi" -> "Онлайн-словарь и примеры употребления"
+            "builtin.deepl" -> "Умный перевод RU⇄ZH в одно касание"
+            "builtin.reverso" -> "Примеры перевода в живом контексте"
+            "builtin.yandex" -> "Популярный русско-китайский переводчик"
+            "builtin.gramota" -> "Справочный портал: орфография и ударения"
+            "builtin.wiktionary" -> "Этимология, склонение и родственные слова"
+            "builtin.forvo" -> "Живое произношение от носителей языка"
+            "builtin.settings" -> "Настройка 6 кнопок и своих сайтов"
+            else -> subtitleZh
+        }
+    }
+}
 
 object QuickLookupEngineStore {
     const val MAX_ACTIVE_ACTION_SLOTS = 5
@@ -221,6 +239,16 @@ object QuickLookupEngineStore {
     fun customEngineCount(all: List<QuickLookupTool>): Int =
         all.count { !it.isBuiltIn }
 
+    fun prependCustomTool(
+        existing: List<QuickLookupTool>,
+        custom: QuickLookupTool
+    ): List<QuickLookupTool> {
+        val nonSettings = existing.filterNot { it.kind == QuickLookupToolKind.SETTINGS || it.id == custom.id }
+        val settings = existing.filter { it.kind == QuickLookupToolKind.SETTINGS }
+            .ifEmpty { defaultTools.filter { it.kind == QuickLookupToolKind.SETTINGS } }
+        return listOf(custom) + nonSettings + settings
+    }
+
     fun normalizedCustomUrlTemplate(raw: String): String? {
         val trimmed = raw.trim()
         if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return null
@@ -243,6 +271,7 @@ object QuickLookupEngineStore {
         val scheme = uri.scheme?.lowercase() ?: return null
         val host = uri.host ?: return null
         if (scheme != "http" && scheme != "https") return null
+        if (uri.userInfo != null) return null
         if (!host.contains('.') || host.startsWith('.') || host.endsWith('.')) return null
         return candidate
     }
@@ -253,7 +282,7 @@ object QuickLookupEngineStore {
     private fun isSafeHttpUrl(raw: String): Boolean {
         val uri = runCatching { URI(raw) }.getOrNull() ?: return false
         val scheme = uri.scheme?.lowercase() ?: return false
-        return (scheme == "http" || scheme == "https") && !uri.host.isNullOrBlank()
+        return (scheme == "http" || scheme == "https") && uri.userInfo == null && !uri.host.isNullOrBlank()
     }
 
     fun makeCustomWebTool(
@@ -266,7 +295,7 @@ object QuickLookupEngineStore {
         val home = runCatching {
             val uri = URI(cleanTpl.replace("{word}", ""))
             val scheme = uri.scheme?.lowercase()
-            if ((scheme == "http" || scheme == "https") && !uri.host.isNullOrBlank()) "$scheme://${uri.host}/" else null
+            if ((scheme == "http" || scheme == "https") && uri.userInfo == null && !uri.host.isNullOrBlank()) "$scheme://${uri.host}/" else null
         }.getOrNull()
         return QuickLookupTool(
             id = "custom.${UUID.randomUUID().toString().lowercase()}",
@@ -305,8 +334,13 @@ object QuickLookupEngineStore {
 
 // MARK: - Universal Offline Russian Mnemonic Engine
 
-enum class MorphemeKind(val labelZh: String) {
-    PREFIX("前缀"), ROOT("词根"), SUFFIX("后缀"), ENDING("词尾")
+enum class MorphemeKind(val labelZh: String, val labelRu: String) {
+    PREFIX("前缀", "Приставка"),
+    ROOT("词根", "Корень"),
+    SUFFIX("后缀", "Суффикс"),
+    ENDING("词尾", "Окончание");
+
+    fun label(ru: Boolean): String = if (ru) labelRu else labelZh
 }
 
 data class MorphemePiece(

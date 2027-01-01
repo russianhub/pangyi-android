@@ -345,7 +345,8 @@ fun ProDictionaryDetailSheet(
                 MorphologyGuideCard(
                     guide = morphologyGuide,
                     isDark = isDark,
-                    tts = tts
+                    tts = tts,
+                    ru = prefs.usesRussianUi
                 )
             }
 
