@@ -15,16 +15,21 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Verify OTA release feed generator self-test
+        run: python3 scripts/generate_release_feed.py --self-test
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "8.9"
 
@@ -40,18 +45,38 @@ jobs:
       - name: Run full unit test suite
         run: gradle testDebugUnitTest --stacktrace
 
-      - name: Build Flagship APK & SHA-256 Checksum
+      - name: Build Flagship APK, SHA-256 Checksum & OTA Release Feed
         run: |
+          set -euo pipefail
           gradle assembleDebug --stacktrace
           cp app/build/outputs/apk/debug/app-debug.apk Pangyi-Android-Flagship.apk
           sha256sum Pangyi-Android-Flagship.apk > Pangyi-Android-Flagship.apk.sha256
           cat Pangyi-Android-Flagship.apk.sha256
 
+          TAG_ARGS=()
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG_ARGS=(--tag "${GITHUB_REF_NAME}")
+          fi
+          python3 scripts/generate_release_feed.py \
+            --sha256-file Pangyi-Android-Flagship.apk.sha256 \
+            "${TAG_ARGS[@]}" \
+            --output android-release.json
+          cat android-release.json
+
+          {
+            echo "### Pangyi Android Release Artifacts"
+            echo ""
+            echo '```json'
+            cat android-release.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           generate_release_notes: true
           files: |
             Pangyi-Android-Flagship.apk
             Pangyi-Android-Flagship.apk.sha256
+            android-release.json
