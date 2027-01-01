@@ -1,6 +1,8 @@
 package app.pangyi.android.core
 
 import kotlinx.serialization.Serializable
+import java.text.Normalizer
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -35,21 +37,37 @@ data class ProEntitlementSnapshot(
         return exp.isAfter(now)
     }
 
+    fun remainingDays(now: Instant = Instant.now()): Int? {
+        if (!isActive(now) || isLifetime) return null
+        val rawExp = expiresAt?.takeIf { it.isNotBlank() } ?: return null
+        val exp = runCatching { Instant.parse(rawExp) }.getOrNull() ?: return null
+        val seconds = Duration.between(now, exp).seconds
+        return if (seconds <= 0L) 0 else ((seconds + 86_399L) / 86_400L).toInt()
+    }
+
     fun canAddCustomEngine(currentCustomCount: Int, now: Instant = Instant.now()): Boolean {
         if (isActive(now)) return true
         val limit = if (quota.customEngineLimit > 0) quota.customEngineLimit else 2
         return currentCustomCount < limit
     }
 
-    fun formattedExpiry(ru: Boolean): String {
+    fun formattedExpiry(ru: Boolean, now: Instant = Instant.now()): String {
         if (!isPro) return if (ru) "Бесплатный тариф" else "当前为免费版"
+        if (status == "revoked") return if (ru) "Подписка аннулирована" else "Pro 权益已撤销"
         if (isLifetime) return if (ru) "Пожизненный доступ" else "永久有效（终身买断）"
         val rawExp = expiresAt?.takeIf { it.isNotBlank() }
             ?: return if (ru) "Подписка активна" else "Pro 会员生效中"
-        val formatted = runCatching {
-            val instant = Instant.parse(rawExp)
-            DateTimeFormatter.ofPattern("yyyy-MM-dd").withZone(ZoneOffset.UTC).format(instant)
-        }.getOrDefault(rawExp.take(10))
+        val instant = runCatching { Instant.parse(rawExp) }.getOrNull()
+        val formatted = instant?.let {
+            DateTimeFormatter.ofPattern("yyyy-MM-dd").withZone(ZoneOffset.UTC).format(it)
+        } ?: rawExp.take(10)
+        if (instant != null && !instant.isAfter(now)) {
+            return if (ru) "Срок Pro истёк $formatted" else "Pro 已于 $formatted 到期"
+        }
+        val days = remainingDays(now)
+        if (days != null) {
+            return if (ru) "Действует до $formatted (ост. $days дн.)" else "有效期至 $formatted（剩余 $days 天）"
+        }
         return if (ru) "Действует до $formatted" else "有效期至 $formatted"
     }
 
@@ -78,6 +96,7 @@ data class ProRedeemPlanOption(
     val titleZh: String,
     val titleRu: String,
     val priceZh: String,
+    val priceRu: String = priceZh,
     val subtitleZh: String,
     val subtitleRu: String,
     val badgeZh: String? = null,
@@ -108,6 +127,7 @@ object ProEntitlementHelper {
             titleZh = "365 天年度卡",
             titleRu = "Pro на 1 год",
             priceZh = "¥68 / 年",
+            priceRu = "¥68 / год",
             subtitleZh = "折合 ¥0.19/天 · 立省 53% · 最受欢迎",
             subtitleRu = "Экономия 53% · самый популярный выбор",
             badgeZh = "最划算 · 省53%",
@@ -119,6 +139,7 @@ object ProEntitlementHelper {
             titleZh = "终身永久买断卡",
             titleRu = "Pro навсегда",
             priceZh = "¥148 永久",
+            priceRu = "¥148 навсегда",
             subtitleZh = "一次买断永久有效 · 考研/专四/留俄首选",
             subtitleRu = "Разовая покупка навсегда (iOS + Android)",
             badgeZh = "一次买断",
@@ -129,6 +150,7 @@ object ProEntitlementHelper {
             titleZh = "90 天考前冲刺季卡",
             titleRu = "Pro на 90 дней",
             priceZh = "¥28 / 季",
+            priceRu = "¥28 / 90 дн.",
             subtitleZh = "适合专四/四六级/ТРКИ 考前集中冲刺",
             subtitleRu = "Для интенсивной подготовки к экзамену"
         ),
@@ -137,6 +159,7 @@ object ProEntitlementHelper {
             titleZh = "30 天灵活月卡",
             titleRu = "Pro на 30 дней",
             priceZh = "¥12 / 月",
+            priceRu = "¥12 / мес",
             subtitleZh = "低门槛深度体验全部 Pro 权益",
             subtitleRu = "Гибкий тариф на 1 месяц"
         )
@@ -193,33 +216,51 @@ object ProEntitlementHelper {
         )
     )
 
-    private val redeemRegex = Regex("""PY[\s\-_]?[A-Z0-9]{4}[\s\-_]?[A-Z0-9]{4}[\s\-_]?[A-Z0-9]{4}""")
+    private val zeroWidthRegex = Regex("""[\u200B\u200C\u200D\uFEFF]""")
+    private val unicodeDashRegex = Regex("""[–—−‑﹣－]""")
+    private val redeemRegex = Regex("""(?<![A-Z0-9])PY[\s\-_]?[A-Z0-9]{4}[\s\-_]?[A-Z0-9]{4}[\s\-_]?[A-Z0-9]{4}(?![A-Z0-9])""")
+
+    private fun preprocessRedeemText(raw: String): String {
+        val stripped = zeroWidthRegex.replace(raw, "")
+        val nfkc = Normalizer.normalize(stripped, Normalizer.Form.NFKC).uppercase()
+        return unicodeDashRegex.replace(nfkc, "-")
+    }
 
     fun normalizeRedeemCode(raw: String): String =
-        raw.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }
+        preprocessRedeemText(raw).filter { it in 'A'..'Z' || it in '0'..'9' }
+
+    fun isCompleteRedeemCode(raw: String): Boolean {
+        val clean = normalizeRedeemCode(raw)
+        return clean.startsWith("PY") && clean.length == 14
+    }
+
+    private fun formatCleanCode(clean: String): String {
+        val capped = clean.take(14)
+        if (capped.length <= 2) return capped
+        val prefix = capped.substring(0, 2)
+        val rest = capped.substring(2)
+        return (listOf(prefix) + rest.chunked(4)).joinToString("-")
+    }
+
+    /**
+     * Finds a valid `PY-XXXX-XXXX-XXXX` code inside arbitrary text (including full-width /
+     * Unicode-dash Taobao/Weidian/WeChat auto-delivery messages). Returns null when absent.
+     */
+    fun findRedeemCode(raw: String): String? {
+        val pre = preprocessRedeemText(raw)
+        val match = redeemRegex.find(pre) ?: return null
+        return formatCleanCode(normalizeRedeemCode(match.value))
+    }
 
     fun formatRedeemCodeInput(raw: String): String {
-        val source = if (raw.length > 20) extractRedeemCode(raw) else raw
-        val clean = normalizeRedeemCode(source).take(14)
-        if (clean.length <= 2) return clean
-        val prefix = clean.substring(0, 2)
-        val rest = clean.substring(2)
-        val chunks = rest.chunked(4)
-        return (listOf(prefix) + chunks).joinToString("-")
+        findRedeemCode(raw)?.let { return it }
+        return formatCleanCode(normalizeRedeemCode(raw))
     }
 
     /**
      * Extracts a `PY-XXXX-XXXX-XXXX` code even when the buyer copies an entire
      * Taobao/Weidian/WeChat auto-delivery message.
      */
-    fun extractRedeemCode(raw: String): String {
-        val upper = raw.uppercase()
-        val match = redeemRegex.find(upper)
-        val candidate = match?.value ?: upper
-        val clean = normalizeRedeemCode(candidate).take(14)
-        if (clean.length <= 2) return clean
-        val prefix = clean.substring(0, 2)
-        val rest = clean.substring(2)
-        return (listOf(prefix) + rest.chunked(4)).joinToString("-")
-    }
+    fun extractRedeemCode(raw: String): String =
+        findRedeemCode(raw) ?: formatCleanCode(normalizeRedeemCode(raw))
 }

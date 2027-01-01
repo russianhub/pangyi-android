@@ -4,12 +4,14 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,10 +21,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
@@ -55,6 +59,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pangyi.android.core.AppPreferences
@@ -201,6 +209,26 @@ fun ProMembershipScreen(
                             )
                         }
                     }
+                    val remaining = entitlement.remainingDays()
+                    if (isProActive && remaining != null && remaining <= 7) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color(0x33FFD54F),
+                            border = BorderStroke(1.dp, Color(0x88FFD54F))
+                        ) {
+                            Text(
+                                text = if (ru) {
+                                    "Напоминание: срок Pro истекает через $remaining дн. — можно продлить с суммированием"
+                                } else {
+                                    "续费提醒：当前 Pro 剩余 $remaining 天，现在兑换可无缝顺延有效期"
+                                },
+                                color = Color(0xFFFFF8E1),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
                     Text(
                         text = if (ru) {
                             "210 000+ оффлайн-слов навсегда бесплатны. Pro открывает 100 переводов/день, безлимитные движки и единый аккаунт iOS ⇄ Android."
@@ -220,7 +248,7 @@ fun ProMembershipScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 val trustLabels = if (ru) {
-                    listOf("🛡️ 0 рекламы", "⏱️ Срок суммируется", "🔄 iOS ⇄ Android")
+                    listOf("🛡️ 0 рекламы", "⏱️ +Срок", "🔄 iOS ⇄ Android")
                 } else {
                     listOf("🛡️ 纯净零广告", "⏱️ 时长自动叠加", "🔄 双端互通")
                 }
@@ -237,7 +265,11 @@ fun ProMembershipScreen(
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 7.dp)
                         )
                     }
                 }
@@ -328,24 +360,76 @@ fun ProMembershipScreen(
                             Text(if (ru) "Войти в аккаунт Pangyi для активации" else "先登录旁译账号后再激活（支持跨端同步）")
                         }
                     } else {
+                        val codeComplete = ProEntitlementHelper.isCompleteRedeemCode(redeemCode)
                         OutlinedTextField(
                             value = redeemCode,
-                            onValueChange = { redeemCode = ProEntitlementHelper.formatRedeemCodeInput(it) },
+                            onValueChange = {
+                                redeemCode = ProEntitlementHelper.formatRedeemCodeInput(it)
+                                errorMessage = null
+                            },
                             label = { Text(if (ru) "Код активации" else "输入兑换码 PY-XXXX-XXXX-XXXX") },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Characters,
+                                autoCorrectEnabled = false,
+                                imeAction = ImeAction.Done
+                            ),
+                            supportingText = if (codeComplete) {
+                                {
+                                    Text(
+                                        text = if (ru) "✓ Формат кода корректен" else "✓ 兑换码格式完整，可立即激活",
+                                        color = Color(0xFF16A34A),
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            } else null,
                             trailingIcon = {
-                                TextButton(
-                                    onClick = {
-                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                        val clipText = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-                                        if (clipText.isNotBlank()) {
-                                            redeemCode = ProEntitlementHelper.extractRedeemCode(clipText)
-                                            haptic.pangyiConfirm(prefs.hapticsEnabled)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (redeemCode.isNotEmpty()) {
+                                        IconButton(onClick = {
+                                            redeemCode = ""
                                             errorMessage = null
+                                        }) {
+                                            Icon(
+                                                Icons.Rounded.Clear,
+                                                contentDescription = if (ru) "Очистить" else "清空",
+                                                modifier = Modifier.size(18.dp)
+                                            )
                                         }
                                     }
-                                ) {
-                                    Text(if (ru) "Вставить" else "智能粘贴", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    TextButton(
+                                        onClick = {
+                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                            val clipText = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+                                            if (clipText.isEmpty()) {
+                                                Toast.makeText(
+                                                    context,
+                                                    if (ru) "Буфер обмена пуст" else "剪贴板为空",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            } else {
+                                                val found = ProEntitlementHelper.findRedeemCode(clipText)
+                                                if (found != null) {
+                                                    redeemCode = found
+                                                    haptic.pangyiConfirm(prefs.hapticsEnabled)
+                                                    errorMessage = null
+                                                    Toast.makeText(
+                                                        context,
+                                                        if (ru) "Код распознан: $found" else "已自动提取兑换码：$found",
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                } else {
+                                                    errorMessage = if (ru) {
+                                                        "В буфере не найден код формата PY-XXXX-XXXX-XXXX."
+                                                    } else {
+                                                        "剪贴板中未识别到 PY-XXXX-XXXX-XXXX 兑换码，请确认已复制卡密。"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    ) {
+                                        Text(if (ru) "Вставить" else "智能粘贴", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    }
                                 }
                             },
                             modifier = Modifier.fillMaxWidth()
@@ -468,7 +552,7 @@ fun ProMembershipScreen(
                                     )
                                 }
                                 Text(
-                                    text = plan.priceZh,
+                                    text = if (ru) plan.priceRu else plan.priceZh,
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = 15.sp,
                                     color = MaterialTheme.colorScheme.primary
@@ -526,16 +610,29 @@ fun ProMembershipScreen(
             // 6. Legal & Support Links
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedButton(onClick = { openExternalUrl(ProLegalLinks.PRIVACY_POLICY) }) {
-                    Text(if (ru) "Приватность" else "隐私政策", fontSize = 12.sp)
+                val compactPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                OutlinedButton(
+                    onClick = { openExternalUrl(ProLegalLinks.PRIVACY_POLICY) },
+                    contentPadding = compactPadding,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(if (ru) "Приватность" else "隐私政策", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                OutlinedButton(onClick = { openExternalUrl(ProLegalLinks.TERMS_OF_SERVICE) }) {
-                    Text(if (ru) "Условия" else "服务条款", fontSize = 12.sp)
+                OutlinedButton(
+                    onClick = { openExternalUrl(ProLegalLinks.TERMS_OF_SERVICE) },
+                    contentPadding = compactPadding,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(if (ru) "Условия" else "服务条款", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                OutlinedButton(onClick = { openExternalUrl(ProLegalLinks.SUPPORT) }) {
-                    Text(if (ru) "Поддержка" else "官方支持", fontSize = 12.sp)
+                OutlinedButton(
+                    onClick = { openExternalUrl(ProLegalLinks.SUPPORT) },
+                    contentPadding = compactPadding,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(if (ru) "Поддержка" else "官方支持", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
 
