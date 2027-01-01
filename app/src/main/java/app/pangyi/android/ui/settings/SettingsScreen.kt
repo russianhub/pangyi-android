@@ -907,16 +907,29 @@ fun SettingsScreen(
                                     modifier = Modifier.padding(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Text(
-                                        text = if (ru) {
-                                            "Доступна новая версия v${outcome.release.versionName}"
-                                        } else {
-                                            "发现新版本 v${outcome.release.versionName}（Build ${outcome.release.versionCode}）"
-                                        },
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = if (ru) {
+                                                "Доступна новая версия v${outcome.release.versionName}"
+                                            } else {
+                                                "发现新版本 v${outcome.release.versionName}（Build ${outcome.release.versionCode}）"
+                                            },
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        if (outcome.release.publishedDateLabel.isNotEmpty()) {
+                                            Text(
+                                                text = outcome.release.publishedDateLabel,
+                                                fontSize = 11.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
                                     val notes = if (ru) outcome.release.highlightsRu else outcome.release.highlightsZh
                                     notes.take(3).forEach { line ->
                                         Text(
@@ -925,19 +938,62 @@ fun SettingsScreen(
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                     }
-                                    if (outcome.release.shortSha256.isNotBlank()) {
-                                        Text(
-                                            text = "SHA-256: ${outcome.release.shortSha256}",
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                    if (outcome.release.hasValidSha256) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "SHA-256: ${outcome.release.shortSha256}",
+                                                fontSize = 11.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            TextButton(
+                                                onClick = {
+                                                    haptic.pangyiConfirm(prefs.hapticsEnabled)
+                                                    ExportUtils.copyText(
+                                                        context,
+                                                        "Pangyi APK SHA-256",
+                                                        outcome.release.normalizedSha256
+                                                    )
+                                                    Toast.makeText(
+                                                        context,
+                                                        if (ru) "SHA-256 скопирован" else "已复制完整 SHA-256 校验值",
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.ContentCopy,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                                Text(
+                                                    text = if (ru) " Копировать" else " 复制校验值",
+                                                    fontSize = 11.sp
+                                                )
+                                            }
+                                        }
                                     }
-                                    Button(
-                                        onClick = { openExternalUrl(outcome.release.safeDownloadUrl) },
-                                        modifier = Modifier.fillMaxWidth()
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Icon(Icons.Rounded.Download, contentDescription = null)
-                                        Text(if (ru) " Скачать обновление APK" else " 前往下载新版 APK")
+                                        Button(
+                                            onClick = { openExternalUrl(outcome.release.safeDownloadUrl) },
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(Icons.Rounded.Download, contentDescription = null)
+                                            Text(if (ru) " Скачать APK" else " 下载新版 APK")
+                                        }
+                                        outcome.release.safeReleasePageUrl?.let { notesUrl ->
+                                            OutlinedButton(
+                                                onClick = { openExternalUrl(notesUrl) }
+                                            ) {
+                                                Text(if (ru) "Детали" else "发版说明", fontSize = 12.sp)
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -949,27 +1005,40 @@ fun SettingsScreen(
                         Text(err, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { openExternalUrl(ProLegalLinks.WEBSITE) },
-                            modifier = Modifier.weight(1f)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(if (ru) "Сайт" else "官网", fontSize = 12.sp)
+                            OutlinedButton(
+                                onClick = { openExternalUrl(ProLegalLinks.WEBSITE) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(if (ru) "Офиц. сайт" else "官网首页", fontSize = 12.sp, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = { openExternalUrl(ProLegalLinks.SUPPORT) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(if (ru) "Поддержка" else "帮助与兑换", fontSize = 12.sp, maxLines = 1)
+                            }
                         }
-                        OutlinedButton(
-                            onClick = { openExternalUrl(ProLegalLinks.PRIVACY_POLICY) },
-                            modifier = Modifier.weight(1f)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(if (ru) "Приватность" else "隐私政策", fontSize = 12.sp)
-                        }
-                        OutlinedButton(
-                            onClick = { openExternalUrl(ProLegalLinks.TERMS_OF_SERVICE) },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(if (ru) "Условия" else "服务条款", fontSize = 12.sp)
+                            OutlinedButton(
+                                onClick = { openExternalUrl(ProLegalLinks.PRIVACY_POLICY) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(if (ru) "Приватность" else "隐私政策", fontSize = 12.sp, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = { openExternalUrl(ProLegalLinks.TERMS_OF_SERVICE) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(if (ru) "Условия" else "服务条款", fontSize = 12.sp, maxLines = 1)
+                            }
                         }
                     }
                 }
