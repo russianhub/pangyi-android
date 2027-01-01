@@ -175,7 +175,8 @@ fun TranslateCompareScreen(
     var latestRemaining by remember { mutableStateOf<Int?>(null) }
     var latestLimit by remember { mutableStateOf<Int?>(null) }
     var onlineBusy by remember { mutableStateOf(false) }
-    val cloudClient = remember(prefs.cloudApiBaseUrl) { CloudAccountClient(prefs.cloudApiBaseUrl) }
+    val ru = prefs.usesRussianUi
+    val cloudClient = remember(prefs.cloudApiBaseUrl, ru) { CloudAccountClient(prefs.cloudApiBaseUrl, ru = ru) }
 
     val quickSamples = remember {
         listOf(
@@ -322,16 +323,22 @@ fun TranslateCompareScreen(
                     ) {
                         Text(
                             text = if (prefs.isProActive) {
-                                "👑 Pro 会员 · 今日剩余 $displayRemaining/$displayLimit 次在线翻译"
+                                if (ru) "👑 Pro · Осталось $displayRemaining/$displayLimit переводов сегодня"
+                                else "👑 Pro 会员 · 今日剩余 $displayRemaining/$displayLimit 次在线翻译"
                             } else {
-                                "✨ 今日免费在线额度 $displayRemaining/$displayLimit · 升级 Pro 享 100 次/天"
+                                if (ru) "✨ Бесплатно $displayRemaining/$displayLimit · Pro → 100/день"
+                                else "✨ 今日免费在线额度 $displayRemaining/$displayLimit · 升级 Pro 享 100 次/天"
                             },
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f)
                         )
                         Text(
-                            text = if (prefs.isProActive) "详情 ›" else "升级 ›",
+                            text = if (prefs.isProActive) {
+                                if (ru) "Детали ›" else "详情 ›"
+                            } else {
+                                if (ru) "Pro ›" else "升级 ›"
+                            },
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -363,13 +370,25 @@ fun TranslateCompareScreen(
                                     latestRemaining = q.remaining
                                     latestLimit = q.limit
                                 }
-                                val remText = resp.quota?.let { " · 今日剩余 ${it.remaining}/${it.limit}" } ?: ""
-                                onlineStatus = "在线翻译完成（PY-HMAC-V1$remText）"
+                                val remText = resp.quota?.let {
+                                    if (ru) " · ост. ${it.remaining}/${it.limit}" else " · 今日剩余 ${it.remaining}/${it.limit}"
+                                } ?: ""
+                                onlineStatus = if (ru) "Перевод готов (PY-HMAC-V1$remText)" else "在线翻译完成（PY-HMAC-V1$remText）"
                                 haptic.pangyiConfirm(prefs.hapticsEnabled)
                             }.onFailure { err ->
-                                val msg = err.message ?: "在线翻译暂不可用，可使用上方离线拆解。"
+                                val msg = err.message ?: if (ru) {
+                                    "Онлайн-перевод недоступен; доступен оффлайн-разбор выше."
+                                } else {
+                                    "在线翻译暂不可用，可使用上方离线拆解。"
+                                }
                                 onlineStatus = msg
-                                onlineQuotaExceeded = msg.contains("上限") || msg.contains("Pro") || msg.contains("429")
+                                val lower = msg.lowercase()
+                                onlineQuotaExceeded = msg.contains("上限") ||
+                                    msg.contains("用完") ||
+                                    lower.contains("pro") ||
+                                    lower.contains("429") ||
+                                    lower.contains("лимит") ||
+                                    lower.contains("quota")
                             }
                             onlineBusy = false
                         }
@@ -377,7 +396,13 @@ fun TranslateCompareScreen(
                     enabled = !onlineBusy && inputText.trim().isNotEmpty(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(if (onlineBusy) "在线翻译中…" else "在线神经翻译（/v1/translate · 限额保护）")
+                    Text(
+                        if (onlineBusy) {
+                            if (ru) "Перевод…" else "在线翻译中…"
+                        } else {
+                            if (ru) "Онлайн нейроперевод (/v1/translate)" else "在线神经翻译（/v1/translate · 限额保护）"
+                        }
+                    )
                 }
 
                 if (onlineTranslation.isNotBlank() || !onlineStatus.isNullOrBlank()) {
@@ -391,7 +416,11 @@ fun TranslateCompareScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             if (onlineTranslation.isNotBlank()) {
-                                Text("在线翻译结果", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = if (ru) "Результат онлайн-перевода" else "在线翻译结果",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
                                 Text(onlineTranslation, style = MaterialTheme.typography.bodyLarge)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     FilledTonalButton(
@@ -402,7 +431,7 @@ fun TranslateCompareScreen(
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Icon(Icons.Rounded.ContentCopy, contentDescription = null)
-                                        Text(" 复制译文")
+                                        Text(if (ru) " Копировать" else " 复制译文")
                                     }
                                     OutlinedButton(
                                         onClick = {
@@ -412,7 +441,7 @@ fun TranslateCompareScreen(
                                         modifier = Modifier.weight(0.8f)
                                     ) {
                                         Icon(Icons.Rounded.Share, contentDescription = null)
-                                        Text(" 分享")
+                                        Text(if (ru) " Поделиться" else " 分享")
                                     }
                                 }
                             }
@@ -427,7 +456,10 @@ fun TranslateCompareScreen(
                                     },
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text("👑 升级旁译 Pro · 立即解锁每日 100 次翻译")
+                                    Text(
+                                        if (ru) "👑 Открыть Pro · 100 переводов/день"
+                                        else "👑 升级旁译 Pro · 立即解锁每日 100 次翻译"
+                                    )
                                 }
                             }
                         }
