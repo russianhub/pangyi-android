@@ -17,6 +17,18 @@ class ProEntitlementTest {
         val deliveryMsg = "感谢购买旁译俄语！【兑换码】：py-ab12-cd34-ef56 请在App内激活"
         assertEquals("PY-AB12-CD34-EF56", ProEntitlementHelper.extractRedeemCode(deliveryMsg))
         assertEquals("PY-AB12-CD34-EF56", ProEntitlementHelper.formatRedeemCodeInput(deliveryMsg))
+        // Short-prefix (<= 20 chars) must not corrupt the code into "ID-PYAB-12CD-34EF"
+        assertEquals("PY-AB12-CD34-EF56", ProEntitlementHelper.formatRedeemCodeInput("ID:PY-AB12-CD34-EF56"))
+        // Full-width ASCII, em-dash, en-dash, and zero-width space must normalize cleanly
+        val fullWidth = "卡密：ＰＹ—ＡＢ１２–ＣＤ３４\u200B－ＥＦ５６"
+        assertEquals("PY-AB12-CD34-EF56", ProEntitlementHelper.findRedeemCode(fullWidth))
+        assertEquals("PY-AB12-CD34-EF56", ProEntitlementHelper.extractRedeemCode(fullWidth))
+        // Unrelated clipboard text must return null from findRedeemCode
+        assertEquals(null, ProEntitlementHelper.findRedeemCode("Hello World 2027 without code"))
+        assertTrue(ProEntitlementHelper.isCompleteRedeemCode("PY-AB12-CD34-EF56"))
+        assertFalse(ProEntitlementHelper.isCompleteRedeemCode("PY-AB12"))
+        // Localized Russian prices present for every plan
+        assertTrue(ProEntitlementHelper.androidRedeemPlans.all { it.priceRu.isNotBlank() && !it.priceRu.contains("年") })
     }
 
     @Test
@@ -24,6 +36,7 @@ class ProEntitlementTest {
         val now = Instant.parse("2026-12-24T00:00:00Z")
         val free = ProEntitlementSnapshot.FREE
         assertFalse(free.isActive(now))
+        assertEquals(null, free.remainingDays(now))
         assertTrue(free.canAddCustomEngine(0, now))
         assertTrue(free.canAddCustomEngine(1, now))
         assertFalse(free.canAddCustomEngine(2, now))
@@ -40,15 +53,25 @@ class ProEntitlementTest {
             quota = ProDailyQuota(translateLimit = 100, translateRemaining = 100, customEngineLimit = -1)
         )
         assertTrue(activePro.isActive(now))
+        assertEquals(365, activePro.remainingDays(now))
+        assertTrue(activePro.formattedExpiry(ru = false, now = now).contains("剩余 365 天"))
         assertTrue(activePro.canAddCustomEngine(25, now))
 
         val expiredPro = activePro.copy(expiresAt = "2026-12-23T23:59:59Z")
         assertFalse(expiredPro.isActive(now))
+        assertEquals(null, expiredPro.remainingDays(now))
+        assertTrue(expiredPro.formattedExpiry(ru = false, now = now).contains("到期"))
+        assertTrue(expiredPro.formattedExpiry(ru = true, now = now).contains("истёк"))
         assertFalse(expiredPro.canAddCustomEngine(2, now))
+
+        val revokedPro = activePro.copy(status = "revoked")
+        assertFalse(revokedPro.isActive(now))
+        assertTrue(revokedPro.formattedExpiry(ru = false, now = now).contains("撤销"))
 
         val lifetime = activePro.copy(isLifetime = true, expiresAt = null)
         assertTrue(lifetime.isActive(now))
-        assertTrue(lifetime.formattedExpiry(ru = false).contains("永久"))
+        assertEquals(null, lifetime.remainingDays(now))
+        assertTrue(lifetime.formattedExpiry(ru = false, now = now).contains("永久"))
     }
 
     @Test
