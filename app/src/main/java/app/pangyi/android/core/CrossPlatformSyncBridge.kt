@@ -113,7 +113,7 @@ data class PangyiUnifiedSyncV2(
     val examScores: List<SyncExamScoreV2> = emptyList(),
     val readingProgress: Map<String, SyncReadingProgressV2> = emptyMap(),
     val readingNotes: List<SyncReadingNoteV2> = emptyList(),
-    val studyHeatmap: Map<Long, Int> = emptyMap(),
+    val studyHeatmap: Map<String, Int> = emptyMap(),
     val checkInDates: List<String> = emptyList(),
     val focusDailySeconds: Map<String, Int> = emptyMap(),
     val focusTotalSeconds: Int = 0,
@@ -221,7 +221,7 @@ object CrossPlatformSyncBridge {
             examScores = prefs.examScores,
             readingProgress = prefs.readingProgress,
             readingNotes = prefs.readingNotes,
-            studyHeatmap = prefs.studyHeatmap,
+            studyHeatmap = prefs.studyHeatmap.mapKeys { it.key.toString() },
             checkInDates = checkInDates,
             focusDailySeconds = focusMap,
             focusTotalSeconds = prefs.focusTotalSeconds,
@@ -311,7 +311,7 @@ object CrossPlatformSyncBridge {
                             wrongCount = it.wrongCount
                         )
                     },
-                    studyHeatmap = androidPayload.studyHeatmap,
+                    studyHeatmap = androidPayload.studyHeatmap.mapKeys { it.key.toString() },
                     recentSearches = androidPayload.recentSearches,
                     examWrongIds = androidPayload.examWrongIds
                 )
@@ -486,8 +486,12 @@ object CrossPlatformSyncBridge {
         // 7. Merge study heatmap + checkInDates + focusTotalSeconds + achievements
         val mergedHeatmap = currentPrefs.studyHeatmap.toMutableMap()
         var addedDays = 0
-        for ((day, count) in remote.studyHeatmap) {
+        for ((rawKey, count) in remote.studyHeatmap) {
             if (count <= 0) continue
+            val cleanKey = rawKey.trim()
+            val day = cleanKey.toLongOrNull()
+                ?: runCatching { LocalDate.parse(cleanKey.take(10)).toEpochDay() }.getOrNull()
+                ?: continue
             val prev = mergedHeatmap[day] ?: 0
             if (prev <= 0) addedDays++
             mergedHeatmap[day] = max(prev, count)
@@ -524,7 +528,9 @@ object CrossPlatformSyncBridge {
             mergedFocusTotalSeconds = mergedFocusTotal,
             mergedAchievements = mergedAchievements,
             mergedTombstones = mergedTombstones,
-            mergedDailyReviewGoal = remote.goals.dailyReviewGoal.takeIf { it in 5..100 },
+            mergedDailyReviewGoal = remote.goals.dailyReviewGoal.takeIf {
+                it in 5..100 && remote.goals.updatedAtISO.isNotBlank()
+            },
             mergedProfile = remote.profile.takeIf { it.displayName.isNotBlank() || it.avatarId.isNotBlank() },
             deletedVocabCount = deletedVocabCount
         )

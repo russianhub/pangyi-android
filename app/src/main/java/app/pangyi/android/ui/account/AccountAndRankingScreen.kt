@@ -115,8 +115,9 @@ fun AccountAndRankingScreen(
         AppThemePreference.DARK -> true
     }
     val cardBorder = if (isDark) PangyiCardBorderDark else PangyiCardBorderLight
+    val ru = prefs.usesRussianUi
     val client = remember(prefs.cloudApiBaseUrl) { StudyArenaClient(prefs.cloudApiBaseUrl) }
-    val cloudClient = remember(prefs.cloudApiBaseUrl) { CloudAccountClient(prefs.cloudApiBaseUrl) }
+    val cloudClient = remember(prefs.cloudApiBaseUrl, ru) { CloudAccountClient(prefs.cloudApiBaseUrl, ru = ru) }
     var syncBusy by remember { mutableStateOf(false) }
     var syncStatusText by remember { mutableStateOf<String?>(null) }
 
@@ -179,8 +180,13 @@ fun AccountAndRankingScreen(
     if (showDeleteAccountDialog) {
         AlertDialog(
             onDismissRequest = { if (!deleteBusy) showDeleteAccountDialog = false },
-            title = { Text("确认永久注销账号？", fontWeight = FontWeight.Bold) },
-            text = { Text("注销后将删除云端账号、所有排行榜公开记录与同步数据，且不可恢复。") },
+            title = { Text(if (ru) "Удалить аккаунт навсегда?" else "确认永久注销账号？", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    if (ru) "Будут безвозвратно удалены облачный профиль, все записи в рейтинге и синхронизированные данные."
+                    else "注销后将删除云端账号、所有排行榜公开记录与同步数据，且不可恢复。"
+                )
+            },
             confirmButton = {
                 Button(
                     enabled = !deleteBusy,
@@ -196,21 +202,35 @@ fun AccountAndRankingScreen(
                                 board = null
                                 cheeredIds = emptySet()
                                 prefsRepo.clearCloudSession()
-                                Toast.makeText(context, "账号已注销并从所有公开排行榜移除", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(
+                                    context,
+                                    if (ru) "Аккаунт удалён и скрыт из рейтинга" else "账号已注销并从所有公开排行榜移除",
+                                    Toast.LENGTH_SHORT
+                                ).show()
                                 loadLeaderboard()
                             }.onFailure { err ->
                                 showDeleteAccountDialog = false
-                                Toast.makeText(context, "注销失败：${err.message ?: "请检查网络"}", Toast.LENGTH_LONG).show()
+                                Toast.makeText(
+                                    context,
+                                    if (ru) "Ошибка удаления: ${err.message ?: "проверьте сеть"}" else "注销失败：${err.message ?: "请检查网络"}",
+                                    Toast.LENGTH_LONG
+                                ).show()
                             }
                         }
                     }
                 ) {
-                    Text(if (deleteBusy) "注销中…" else "确认注销")
+                    Text(
+                        if (deleteBusy) {
+                            if (ru) "Удаление…" else "注销中…"
+                        } else {
+                            if (ru) "Удалить" else "确认注销"
+                        }
+                    )
                 }
             },
             dismissButton = {
                 TextButton(enabled = !deleteBusy, onClick = { showDeleteAccountDialog = false }) {
-                    Text("取消")
+                    Text(if (ru) "Отмена" else "取消")
                 }
             }
         )
@@ -220,13 +240,13 @@ fun AccountAndRankingScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("西伯利亚自习风云榜", fontWeight = FontWeight.Bold) },
+                title = { Text(if (ru) "Транссибирский рейтинг" else "西伯利亚自习风云榜", fontWeight = FontWeight.Bold) },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface
                 ),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = if (ru) "Назад" else "返回")
                     }
                 },
                 actions = {
@@ -234,18 +254,29 @@ fun AccountAndRankingScreen(
                         haptic.pangyiTap(prefs.hapticsEnabled)
                         loadLeaderboard()
                     }) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "刷新榜单")
+                        Icon(Icons.Rounded.Refresh, contentDescription = if (ru) "Обновить" else "刷新榜单")
                     }
                     IconButton(onClick = {
                         haptic.pangyiTap(prefs.hapticsEnabled)
-                        val rankText = board?.myEntry?.rank?.let { "第 #$it 名" } ?: "启程中"
-                        val share = "🚂 旁译俄语 · 西伯利亚自习风云榜\n" +
-                            "当前站点：${myStation.emoji} ${myStation.nameZh}\n" +
-                            "今日专注：${StudyArenaFallbackBuilder.formatDuration(prefs.effectiveTodayFocusSeconds)} · 当前排名：$rankText\n" +
-                            "俄语座右铭：${prefs.cloudMottoRu}"
-                        ExportUtils.sharePlainText(context, "旁译俄语自习战报", share)
+                        val rankText = board?.myEntry?.rank?.let { if (ru) "#$it" else "第 #$it 名" } ?: if (ru) "В пути" else "启程中"
+                        val share = if (ru) {
+                            "🚂 Pangyi · Транссибирский рейтинг\n" +
+                                "Станция: ${myStation.emoji} ${myStation.nameRu}\n" +
+                                "Сегодня: ${StudyArenaFallbackBuilder.formatDuration(prefs.effectiveTodayFocusSeconds)} · Место: $rankText\n" +
+                                "Девиз: ${prefs.cloudMottoRu}"
+                        } else {
+                            "🚂 旁译俄语 · 西伯利亚自习风云榜\n" +
+                                "当前站点：${myStation.emoji} ${myStation.nameZh}\n" +
+                                "今日专注：${StudyArenaFallbackBuilder.formatDuration(prefs.effectiveTodayFocusSeconds)} · 当前排名：$rankText\n" +
+                                "俄语座右铭：${prefs.cloudMottoRu}"
+                        }
+                        ExportUtils.sharePlainText(
+                            context,
+                            if (ru) "Отчёт о занятиях Pangyi" else "旁译俄语自习战报",
+                            share
+                        )
                     }) {
-                        Icon(Icons.Rounded.Share, contentDescription = "分享战报")
+                        Icon(Icons.Rounded.Share, contentDescription = if (ru) "Поделиться" else "分享战报")
                     }
                 }
             )
@@ -581,9 +612,9 @@ fun AccountAndRankingScreen(
                             }
                         }
 
-                        if (authHint != null) {
+                        authHint?.let { hint ->
                             Text(
-                                text = authHint!!,
+                                text = hint,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -899,9 +930,9 @@ fun AccountAndRankingScreen(
                             )
                         }
 
-                        if (!syncStatusText.isNullOrBlank()) {
+                        syncStatusText?.takeIf { it.isNotBlank() }?.let { status ->
                             Text(
-                                text = syncStatusText!!,
+                                text = status,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
