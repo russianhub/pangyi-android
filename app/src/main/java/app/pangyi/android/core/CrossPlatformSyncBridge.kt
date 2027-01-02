@@ -164,6 +164,7 @@ data class CrossPlatformMergeOutcome(
     val mergedAchievements: List<String> = emptyList(),
     val mergedTombstones: SyncTombstonesV2 = SyncTombstonesV2(),
     val mergedDailyReviewGoal: Int? = null,
+    val mergedEbbinghausIntensity: EbbinghausIntensity? = null,
     val mergedProfile: SyncProfileV2? = null,
     val deletedVocabCount: Int = 0
 )
@@ -172,6 +173,17 @@ object CrossPlatformSyncBridge {
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
+    }
+
+    /**
+     * Maps both iOS (`GENTLE`/`STANDARD`/`SPRINT`) and Android (`RELAXED`/`STANDARD`/`INTENSIVE`)
+     * Ebbinghaus intensity identifiers symmetrically.
+     */
+    fun parseEbbinghausIntensity(raw: String): EbbinghausIntensity? = when (raw.trim().uppercase()) {
+        "GENTLE", "RELAXED" -> EbbinghausIntensity.RELAXED
+        "STANDARD" -> EbbinghausIntensity.STANDARD
+        "SPRINT", "INTENSIVE" -> EbbinghausIntensity.INTENSIVE
+        else -> null
     }
 
     fun encodeV2(
@@ -384,16 +396,16 @@ object CrossPlatformSyncBridge {
             }
             val existingKey = when {
                 idKey in localVocabMap -> idKey
-                lemmaKey in lemmaToKey -> lemmaToKey[lemmaKey]!!
-                else -> null
+                else -> lemmaToKey[lemmaKey]
             }
-            if (existingKey == null) {
+            val cur = existingKey?.let { localVocabMap[it] }
+            if (cur == null || existingKey == null) {
                 val created = SavedVocabItem(
                     id = rem.id.ifBlank { "v2_$lemmaKey" },
                     lemma = rem.lemma.trim(),
                     stress = rem.stress.ifBlank { rem.lemma.trim() },
                     gloss = rem.gloss.ifBlank { "俄语生词" },
-                    stage = rem.stage.coerceAtLeast(0),
+                    stage = rem.stage.coerceIn(0, 7),
                     nextReviewEpochDay = if (rem.nextReviewEpochDay > 0L) rem.nextReviewEpochDay else todayEpochDay,
                     correctCount = rem.correctCount.coerceAtLeast(0),
                     wrongCount = rem.wrongCount.coerceAtLeast(0)
@@ -402,17 +414,16 @@ object CrossPlatformSyncBridge {
                 lemmaToKey[lemmaKey] = created.id.lowercase()
                 addedVocab++
             } else {
-                // Conflict resolution: keep highest SRS stage & cumulative review counters
-                val cur = localVocabMap[existingKey]!!
-                val mergedStage = max(cur.stage, rem.stage)
-                val mergedNextDay = max(cur.nextReviewEpochDay, rem.nextReviewEpochDay)
+                // Conflict resolution: keep highest bounded SRS stage & cumulative review counters
+                val mergedStage = max(cur.stage, rem.stage).coerceIn(0, 7)
+                val mergedNextDay = max(cur.nextReviewEpochDay, rem.nextReviewEpochDay).coerceAtLeast(0L)
                 localVocabMap[existingKey] = cur.copy(
                     stress = cur.stress.ifBlank { rem.stress },
                     gloss = cur.gloss.ifBlank { rem.gloss },
                     stage = mergedStage,
                     nextReviewEpochDay = mergedNextDay,
-                    correctCount = max(cur.correctCount, rem.correctCount),
-                    wrongCount = max(cur.wrongCount, rem.wrongCount)
+                    correctCount = max(cur.correctCount, rem.correctCount).coerceAtLeast(0),
+                    wrongCount = max(cur.wrongCount, rem.wrongCount).coerceAtLeast(0)
                 )
             }
         }
@@ -530,6 +541,11 @@ object CrossPlatformSyncBridge {
             mergedTombstones = mergedTombstones,
             mergedDailyReviewGoal = remote.goals.dailyReviewGoal.takeIf {
                 it in 5..100 && remote.goals.updatedAtISO.isNotBlank()
+            },
+            mergedEbbinghausIntensity = if (remote.goals.updatedAtISO.isNotBlank()) {
+                parseEbbinghausIntensity(remote.goals.ebbinghausIntensity)
+            } else {
+                null
             },
             mergedProfile = remote.profile.takeIf { it.displayName.isNotBlank() || it.avatarId.isNotBlank() },
             deletedVocabCount = deletedVocabCount
