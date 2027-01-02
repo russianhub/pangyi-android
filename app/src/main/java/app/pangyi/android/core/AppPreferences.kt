@@ -117,6 +117,12 @@ data class PangyiBackupPayload(
 )
 
 object PangyiBackupCodec {
+    const val SUPPORTED_SCHEMA_VERSION = 1
+    const val MAX_BACKUP_BYTES = 2 * 1024 * 1024 // 2 MiB safety ceiling (parity with iOS LocalBackupBundle)
+    const val MAX_SAVED_VOCAB = 5_000
+    const val MAX_RECENT_SEARCHES = 50
+    const val MAX_EXAM_WRONG_IDS = 5_000
+
     private val codecJson = Json {
         ignoreUnknownKeys = true
         prettyPrint = true
@@ -125,7 +131,7 @@ object PangyiBackupCodec {
 
     fun encode(prefs: AppPreferences): String {
         val payload = PangyiBackupPayload(
-            schemaVersion = 1,
+            schemaVersion = SUPPORTED_SCHEMA_VERSION,
             interfaceLanguage = prefs.interfaceLanguage.name,
             theme = prefs.theme.name,
             dynamicColor = prefs.dynamicColor,
@@ -145,7 +151,63 @@ object PangyiBackupCodec {
     }
 
     fun decode(rawJson: String): Result<PangyiBackupPayload> = runCatching {
-        codecJson.decodeFromString<PangyiBackupPayload>(rawJson.trim())
+        val trimmed = rawJson.trim()
+        require(trimmed.isNotEmpty()) { "Backup JSON is empty" }
+        val byteSize = trimmed.toByteArray(Charsets.UTF_8).size
+        require(byteSize <= MAX_BACKUP_BYTES) { "Backup payload exceeds 2 MiB limit ($byteSize bytes)" }
+
+        val decoded = codecJson.decodeFromString<PangyiBackupPayload>(trimmed)
+        require(decoded.schemaVersion == SUPPORTED_SCHEMA_VERSION) {
+            "Unsupported backup schemaVersion: ${decoded.schemaVersion}"
+        }
+
+        val safeSpeechRate = if (decoded.speechRate.isFinite()) {
+            decoded.speechRate.coerceIn(0.65, 1.15)
+        } else {
+            0.90
+        }
+        val cleanVocab = decoded.savedVocab
+            .asSequence()
+            .filter { it.lemma.isNotBlank() }
+            .take(MAX_SAVED_VOCAB)
+            .map { item ->
+                val cleanLemma = item.lemma.trim()
+                item.copy(
+                    id = item.id.trim().ifEmpty { cleanLemma },
+                    lemma = cleanLemma,
+                    stress = item.stress.trim().ifEmpty { cleanLemma },
+                    gloss = item.gloss.trim(),
+                    stage = item.stage.coerceIn(0, 7),
+                    nextReviewEpochDay = item.nextReviewEpochDay.coerceAtLeast(0L),
+                    correctCount = item.correctCount.coerceAtLeast(0),
+                    wrongCount = item.wrongCount.coerceAtLeast(0)
+                )
+            }
+            .toList()
+        val cleanHeatmap = decoded.studyHeatmap.filter { (day, count) -> day > 0L && count > 0 }
+        val cleanRecent = decoded.recentSearches
+            .asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(MAX_RECENT_SEARCHES)
+            .toList()
+        val cleanWrongIds = decoded.examWrongIds
+            .asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(MAX_EXAM_WRONG_IDS)
+            .toList()
+
+        decoded.copy(
+            speechRate = safeSpeechRate,
+            dailyReviewGoal = decoded.dailyReviewGoal.coerceIn(5, 100),
+            savedVocab = cleanVocab,
+            studyHeatmap = cleanHeatmap,
+            recentSearches = cleanRecent,
+            examWrongIds = cleanWrongIds
+        )
     }
 }
 
@@ -275,8 +337,9 @@ class AppPreferencesRepository(private val context: Context) {
                 .ifBlank { PangyiStudyGoal.CET4.id },
             cloudMottoRu = (prefs[Keys.CLOUD_MOTTO_RU] ?: PangyiRussianMottos.all.first().ruStressed)
                 .ifBlank { PangyiRussianMottos.all.first().ruStressed },
-            cloudApiBaseUrl = (prefs[Keys.CLOUD_API_BASE_URL] ?: DEFAULT_CLOUD_API_BASE_URL)
-                .ifBlank { DEFAULT_CLOUD_API_BASE_URL },
+            cloudApiBaseUrl = CloudApiSecurityGuard.normalizeSecureBaseUrl(
+                prefs[Keys.CLOUD_API_BASE_URL] ?: ""
+            ) ?: DEFAULT_CLOUD_API_BASE_URL,
             cloudLastSyncAt = prefs[Keys.CLOUD_LAST_SYNC_AT] ?: "",
             cloudAutoSyncEnabled = prefs[Keys.CLOUD_AUTO_SYNC] ?: true,
             cloudLastRank = prefs[Keys.CLOUD_LAST_RANK] ?: 0,
@@ -311,18 +374,24 @@ class AppPreferencesRepository(private val context: Context) {
         leaderboardPublic: Boolean? = null
     ) {
         context.pangyiDataStore.edit {
-            val prevUserId = it[Keys.CLOUD_LAST_SYNCED_USER_ID] ?: ""
+            val prevUserId = (it[Keys.CLOUD_USER_ID] ?: "").ifBlank { it[Keys.CLOUD_LAST_SYNCED_USER_ID] ?: "" }
+            val prevUsername = it[Keys.CLOUD_USERNAME] ?: ""
             val cleanUid = userId?.trim().orEmpty()
+            val cleanUsername = username.trim()
+            val switchedAccount =
+                (cleanUid.isNotEmpty() && prevUserId.isNotEmpty() && prevUserId != cleanUid) ||
+                    (cleanUsername.isNotEmpty() && prevUsername.isNotEmpty() && !prevUsername.equals(cleanUsername, ignoreCase = true))
             if (cleanUid.isNotEmpty()) {
                 it[Keys.CLOUD_USER_ID] = cleanUid
-                if (prevUserId.isNotEmpty() && prevUserId != cleanUid) {
-                    // Account switch: reset sync revision & fail-closed leaderboard visibility
-                    it[Keys.CLOUD_SYNC_REVISION] = 0
-                    it[Keys.CLOUD_LEADERBOARD_PUBLIC] = false
-                }
+            }
+            if (switchedAccount) {
+                // Account switch: isolate Pro entitlement, reset sync revision & fail-closed leaderboard visibility
+                it[Keys.CLOUD_SYNC_REVISION] = 0
+                it[Keys.CLOUD_LEADERBOARD_PUBLIC] = false
+                it[Keys.PRO_ENTITLEMENT] = ""
             }
             it[Keys.CLOUD_AUTH_TOKEN] = token
-            it[Keys.CLOUD_USERNAME] = username
+            it[Keys.CLOUD_USERNAME] = cleanUsername
             it[Keys.CLOUD_DISPLAY_NAME] = displayName
             if (!avatarId.isNullOrBlank()) it[Keys.CLOUD_AVATAR_ID] = avatarId
             if (!studyGoal.isNullOrBlank()) it[Keys.CLOUD_STUDY_GOAL] = studyGoal
@@ -421,7 +490,7 @@ class AppPreferencesRepository(private val context: Context) {
     }
 
     suspend fun updateCloudApiBaseUrl(url: String) {
-        val clean = url.trim().trimEnd('/').ifBlank { DEFAULT_CLOUD_API_BASE_URL }
+        val clean = CloudApiSecurityGuard.normalizeSecureBaseUrl(url) ?: return
         context.pangyiDataStore.edit { it[Keys.CLOUD_API_BASE_URL] = clean }
     }
 

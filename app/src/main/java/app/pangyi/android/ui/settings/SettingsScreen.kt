@@ -110,7 +110,8 @@ fun SettingsScreen(
     val haptic = LocalHapticFeedback.current
     var showImportBox by remember { mutableStateOf(false) }
     var importJsonText by remember { mutableStateOf("") }
-    val arenaClient = remember(prefs.cloudApiBaseUrl) { StudyArenaClient(prefs.cloudApiBaseUrl) }
+    val ru = prefs.usesRussianUi
+    val arenaClient = remember(prefs.cloudApiBaseUrl, ru) { StudyArenaClient(prefs.cloudApiBaseUrl, ru = ru) }
     var privacyBusy by remember { mutableStateOf(false) }
     var privacyStatusText by remember { mutableStateOf<String?>(null) }
     var privacyErrorText by remember { mutableStateOf<String?>(null) }
@@ -126,7 +127,6 @@ fun SettingsScreen(
     }
 
     val ttsAvailability by tts.availability.collectAsState()
-    val ru = prefs.usesRussianUi
     val isDark = when (prefs.theme) {
         AppThemePreference.SYSTEM -> isSystemInDarkTheme()
         AppThemePreference.LIGHT -> false
@@ -736,7 +736,11 @@ fun SettingsScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(if (ru) "Резервное копирование" else "学习数据备份与恢复", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        "生词本 ${prefs.savedVocab.size} 词 · 打卡 ${prefs.studyHeatmap.size} 天 · 错题本 ${prefs.examWrongIds.size} 题 · 搜索历史 ${prefs.recentSearches.size} 条",
+                        if (ru) {
+                            "Словарь: ${prefs.savedVocab.size} · Дни: ${prefs.studyHeatmap.size} · Ошибки: ${prefs.examWrongIds.size} · Поиск: ${prefs.recentSearches.size}"
+                        } else {
+                            "生词本 ${prefs.savedVocab.size} 词 · 打卡 ${prefs.studyHeatmap.size} 天 · 错题本 ${prefs.examWrongIds.size} 题 · 搜索历史 ${prefs.recentSearches.size} 条"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -745,24 +749,36 @@ fun SettingsScreen(
                             onClick = {
                                 haptic.pangyiConfirm(prefs.hapticsEnabled)
                                 val backup = PangyiBackupCodec.encode(prefs)
-                                ExportUtils.copyText(context, "旁译俄语数据备份", backup)
-                                Toast.makeText(context, "已复制全量学习数据 JSON 备份", Toast.LENGTH_SHORT).show()
+                                ExportUtils.copyText(
+                                    context,
+                                    if (ru) "Резервная копия Pangyi" else "旁译俄语数据备份",
+                                    backup
+                                )
+                                Toast.makeText(
+                                    context,
+                                    if (ru) "JSON-копия данных обучения скопирована" else "已复制全量学习数据 JSON 备份",
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             },
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Rounded.ContentCopy, contentDescription = null)
-                            Text(" 复制备份")
+                            Text(if (ru) " Копировать" else " 复制备份")
                         }
                         FilledTonalButton(
                             onClick = {
                                 haptic.pangyiTap(prefs.hapticsEnabled)
                                 val backup = PangyiBackupCodec.encode(prefs)
-                                ExportUtils.sharePlainText(context, "旁译俄语学习数据备份 JSON", backup)
+                                ExportUtils.sharePlainText(
+                                    context,
+                                    if (ru) "Резервная копия данных Pangyi (JSON)" else "旁译俄语学习数据备份 JSON",
+                                    backup
+                                )
                             },
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Rounded.Share, contentDescription = null)
-                            Text(" 导出分享")
+                            Text(if (ru) " Поделиться" else " 导出分享")
                         }
                     }
                     OutlinedButton(
@@ -774,7 +790,13 @@ fun SettingsScreen(
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Icon(Icons.Rounded.Download, contentDescription = null)
-                        Text(if (showImportBox) " 收起恢复面板" else " 从 JSON 备份恢复学习数据")
+                        Text(
+                            if (showImportBox) {
+                                if (ru) " Скрыть панель восстановления" else " 收起恢复面板"
+                            } else {
+                                if (ru) " Восстановить данные из JSON" else " 从 JSON 备份恢复学习数据"
+                            }
+                        )
                     }
                     AnimatedVisibility(visible = showImportBox) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -784,32 +806,50 @@ fun SettingsScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 minLines = 3,
                                 maxLines = 6,
-                                placeholder = { Text("粘贴此前导出的旁译俄语 JSON 备份文本…") }
+                                placeholder = {
+                                    Text(
+                                        if (ru) {
+                                            "Вставьте ранее экспортированный JSON резервной копии Pangyi…"
+                                        } else {
+                                            "粘贴此前导出的旁译俄语 JSON 备份文本…"
+                                        }
+                                    )
+                                }
                             )
                             Button(
                                 onClick = {
                                     scope.launch {
-                                        val res = prefsRepo.importBackupJson(importJsonText)
-                                        if (res.isSuccess) {
-                                            val payload = res.getOrNull()!!
+                                        prefsRepo.importBackupJson(importJsonText).onSuccess { payload ->
                                             haptic.pangyiConfirm(prefs.hapticsEnabled)
                                             importJsonText = ""
                                             showImportBox = false
                                             Toast.makeText(
                                                 context,
-                                                "恢复成功：${payload.savedVocab.size} 生词 / ${payload.studyHeatmap.size} 天打卡",
+                                                if (ru) {
+                                                    "Восстановлено: ${payload.savedVocab.size} слов / ${payload.studyHeatmap.size} дн."
+                                                } else {
+                                                    "恢复成功：${payload.savedVocab.size} 生词 / ${payload.studyHeatmap.size} 天打卡"
+                                                },
                                                 Toast.LENGTH_LONG
                                             ).show()
-                                        } else {
+                                        }.onFailure { err ->
                                             haptic.pangyiTap(prefs.hapticsEnabled)
-                                            Toast.makeText(context, "JSON 格式校验失败，请检查备份内容", Toast.LENGTH_LONG).show()
+                                            val msg = when {
+                                                err.message?.contains("2 MiB", ignoreCase = true) == true ->
+                                                    if (ru) "Резервная копия превышает лимит 2 МБ" else "备份体积超过 2 MiB 安全上限，已拒绝导入"
+                                                err.message?.contains("schemaVersion", ignoreCase = true) == true ->
+                                                    if (ru) "Неподдерживаемая версия формата резервной копии" else "备份版本不受支持，请升级应用后重试"
+                                                else ->
+                                                    if (ru) "Ошибка проверки формата JSON, проверьте копию" else "JSON 格式校验失败，请检查备份内容"
+                                            }
+                                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                                         }
                                     }
                                 },
                                 enabled = importJsonText.isNotBlank(),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("校验并恢复数据")
+                                Text(if (ru) "Проверить и восстановить" else "校验并恢复数据")
                             }
                         }
                     }

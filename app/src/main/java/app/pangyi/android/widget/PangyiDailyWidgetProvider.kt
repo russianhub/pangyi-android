@@ -23,18 +23,51 @@ class PangyiDailyWidgetProvider : AppWidgetProvider() {
         const val ACTION_NEXT_WORD = "app.pangyi.android.widget.ACTION_NEXT_WORD"
         private const val PREF_NAME = "pangyi_widget_state"
         private const val KEY_OFFSET = "word_offset"
+        private const val KEY_OFFSET_DATE = "word_offset_epoch_day"
+
+        internal fun resolveEffectiveOffset(
+            savedEpochDay: Long,
+            savedOffset: Int,
+            todayEpochDay: Long,
+            cycleSize: Int = DailyStudySpotlight.words.size.coerceAtLeast(1)
+        ): Int {
+            if (savedEpochDay != todayEpochDay) return 0
+            val safeCycle = cycleSize.coerceAtLeast(1)
+            return ((savedOffset % safeCycle) + safeCycle) % safeCycle
+        }
+
+        internal fun resolveNextOffset(
+            savedEpochDay: Long,
+            savedOffset: Int,
+            todayEpochDay: Long,
+            cycleSize: Int = DailyStudySpotlight.words.size.coerceAtLeast(1)
+        ): Int {
+            val safeCycle = cycleSize.coerceAtLeast(1)
+            val current = resolveEffectiveOffset(savedEpochDay, savedOffset, todayEpochDay, safeCycle)
+            return (current + 1) % safeCycle
+        }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == ACTION_NEXT_WORD) {
+            val today = LocalDate.now().toEpochDay()
             val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-            val next = prefs.getInt(KEY_OFFSET, 0) + 1
-            prefs.edit().putInt(KEY_OFFSET, next).apply()
+            val next = resolveNextOffset(
+                savedEpochDay = prefs.getLong(KEY_OFFSET_DATE, Long.MIN_VALUE),
+                savedOffset = prefs.getInt(KEY_OFFSET, 0),
+                todayEpochDay = today
+            )
+            prefs.edit()
+                .putInt(KEY_OFFSET, next)
+                .putLong(KEY_OFFSET_DATE, today)
+                .apply()
 
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, PangyiDailyWidgetProvider::class.java))
-            onUpdate(context, manager, ids)
+            if (ids.isNotEmpty()) {
+                onUpdate(context, manager, ids)
+            }
         }
     }
 
@@ -43,9 +76,20 @@ class PangyiDailyWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
+        if (appWidgetIds.isEmpty()) return
+        val todayDate = LocalDate.now()
+        val todayEpochDay = todayDate.toEpochDay()
         val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-        val offset = prefs.getInt(KEY_OFFSET, 0)
-        val spotlight = DailyStudySpotlight.wordOfDay(LocalDate.now(), offset = offset)
+        val savedEpochDay = prefs.getLong(KEY_OFFSET_DATE, Long.MIN_VALUE)
+        val savedOffset = prefs.getInt(KEY_OFFSET, 0)
+        val offset = resolveEffectiveOffset(savedEpochDay, savedOffset, todayEpochDay)
+        if (savedEpochDay != todayEpochDay || savedOffset != offset) {
+            prefs.edit()
+                .putInt(KEY_OFFSET, offset)
+                .putLong(KEY_OFFSET_DATE, todayEpochDay)
+                .apply()
+        }
+        val spotlight = DailyStudySpotlight.wordOfDay(todayDate, offset = offset)
 
         val wordText = spotlight.russianStressed
         val glossText = "${spotlight.level} · ${spotlight.posTag} · ${spotlight.meaningZh}"
