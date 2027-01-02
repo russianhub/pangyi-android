@@ -94,4 +94,42 @@ class AppUpdateCheckerTest {
         assertEquals("", feed.publishedDateLabel)
         assertEquals("https://github.com/russianhub/pangyi-android/releases/tag/v3.9.4", feed.safeDownloadUrl)
     }
+
+    @Test
+    fun resolvesTrustedRedirectsAndBlocksUntrustedHopsBeforeConnecting() {
+        assertEquals(
+            "https://russianhub.github.io/pangyi-ios/v2/android-release.json",
+            AppUpdateChecker.resolveTrustedRedirect(
+                AppUpdateChecker.DEFAULT_FEED_URL,
+                "/pangyi-ios/v2/android-release.json"
+            )
+        )
+        assertEquals(
+            "https://github.com/russianhub/pangyi-ios/releases/latest/download/android-release.json",
+            AppUpdateChecker.resolveTrustedRedirect(
+                AppUpdateChecker.DEFAULT_FEED_URL,
+                "https://github.com/russianhub/pangyi-ios/releases/latest/download/android-release.json"
+            )
+        )
+        assertNull(
+            AppUpdateChecker.resolveTrustedRedirect(
+                AppUpdateChecker.DEFAULT_FEED_URL,
+                "https://evil.example.com/android-release.json"
+            )
+        )
+        assertNull(
+            AppUpdateChecker.resolveTrustedRedirect(
+                AppUpdateChecker.DEFAULT_FEED_URL,
+                "http://russianhub.github.io/pangyi-ios/android-release.json"
+            )
+        )
+        assertNull(
+            AppUpdateChecker.resolveTrustedRedirect(
+                AppUpdateChecker.DEFAULT_FEED_URL,
+                "https://github.com@evil.example.com/russianhub/pangyi-ios/feed.json"
+            )
+        )
+        assertNull(AppUpdateChecker.resolveTrustedRedirect(AppUpdateChecker.DEFAULT_FEED_URL, "   "))
+        assertNull(AppUpdateChecker.resolveTrustedRedirect(AppUpdateChecker.DEFAULT_FEED_URL, null))
+    }
 }

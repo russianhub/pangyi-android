@@ -100,6 +100,7 @@ fun ProDictionaryDetailSheet(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val ru = prefs.usesRussianUi
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isDark = when (prefs.theme) {
         AppThemePreference.SYSTEM -> isSystemInDarkTheme()
@@ -200,30 +201,40 @@ fun ProDictionaryDetailSheet(
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
-                            Text(if (isSaved) " 已收藏生词" else " 收藏到生词本")
+                            Text(
+                                if (isSaved) {
+                                    if (ru) " В словаре" else " 已收藏生词"
+                                } else {
+                                    if (ru) " В словарь" else " 收藏到生词本"
+                                }
+                            )
                         }
                         FilledTonalButton(
                             onClick = {
                                 haptic.pangyiTap(prefs.hapticsEnabled)
                                 ExportUtils.copyText(context, lexeme.lemma, "$stressed — ${lexeme.gloss}")
-                                Toast.makeText(context, "已复制带重音词条", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(
+                                    context,
+                                    if (ru) "Слово с ударением скопировано" else "已复制带重音词条",
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             },
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Icon(Icons.Rounded.ContentCopy, contentDescription = "复制", modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = if (ru) "Копировать" else "复制", modifier = Modifier.size(18.dp))
                         }
                         FilledTonalButton(
                             onClick = {
                                 haptic.pangyiTap(prefs.hapticsEnabled)
                                 ExportUtils.sharePlainText(
                                     context,
-                                    "旁译俄语词卡：$stressed",
+                                    if (ru) "Карточка слова Pangyi: $stressed" else "旁译俄语词卡：$stressed",
                                     "$stressed\n${lexeme.gloss}"
                                 )
                             },
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Icon(Icons.Rounded.Share, contentDescription = "分享", modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.Share, contentDescription = if (ru) "Поделиться" else "分享", modifier = Modifier.size(18.dp))
                         }
                     }
                 }

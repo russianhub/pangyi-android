@@ -4,8 +4,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import java.io.BufferedReader
-import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
@@ -67,6 +65,7 @@ sealed class AppUpdateCheckOutcome {
 object AppUpdateChecker {
     const val DEFAULT_FEED_URL = "https://russianhub.github.io/pangyi-ios/android-release.json"
     private const val MAX_FEED_BYTES = 65_536
+    private const val MAX_REDIRECTS = 3
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -97,6 +96,18 @@ object AppUpdateChecker {
         }
     }
 
+    /**
+     * Resolves an HTTP Location redirect against [currentUrl] and verifies the resulting target
+     * against [isTrustedUrl] BEFORE any redirected connection is opened.
+     */
+    fun resolveTrustedRedirect(currentUrl: String, locationHeader: String?): String? {
+        val rawLocation = locationHeader?.trim().orEmpty()
+        if (rawLocation.isEmpty()) return null
+        val resolved = runCatching { URI(currentUrl).resolve(rawLocation).toString() }.getOrNull()
+            ?: return null
+        return resolved.takeIf { isTrustedUrl(it) }
+    }
+
     fun parseFeed(rawJson: String): AndroidReleaseFeed {
         return json.decodeFromString<AndroidReleaseFeed>(rawJson.trim())
     }
@@ -124,43 +135,40 @@ object AppUpdateChecker {
     ): Result<AppUpdateCheckOutcome> = withContext(Dispatchers.IO) {
         runCatching {
             require(isTrustedUrl(feedUrl)) { "Untrusted update feed URL" }
-            val conn = (URL(feedUrl).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 8_000
-                readTimeout = 8_000
-                instanceFollowRedirects = true
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty("Cache-Control", "no-cache")
-            }
-            try {
-                val code = conn.responseCode
-                if (code !in 200..299) {
-                    throw IllegalStateException("HTTP $code")
+            var currentUrl = feedUrl
+            var redirects = 0
+            while (redirects <= MAX_REDIRECTS) {
+                val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8_000
+                    readTimeout = 8_000
+                    instanceFollowRedirects = false
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Cache-Control", "no-cache")
                 }
-                val finalUrl = conn.url?.toString().orEmpty()
-                if (finalUrl.isNotEmpty() && !isTrustedUrl(finalUrl)) {
-                    throw SecurityException("Redirected to untrusted feed host")
-                }
-                val body = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { reader ->
-                    val sb = StringBuilder()
-                    val buf = CharArray(2048)
-                    var total = 0
-                    while (true) {
-                        val n = reader.read(buf)
-                        if (n <= 0) break
-                        total += n
-                        if (total > MAX_FEED_BYTES) {
-                            throw IllegalStateException("Release feed exceeds size limit")
+                try {
+                    val code = conn.responseCode
+                    if (code in setOf(301, 302, 303, 307, 308)) {
+                        if (redirects >= MAX_REDIRECTS) {
+                            throw SecurityException("Too many update feed redirects")
                         }
-                        sb.append(buf, 0, n)
+                        val nextUrl = resolveTrustedRedirect(currentUrl, conn.getHeaderField("Location"))
+                            ?: throw SecurityException("Redirected to untrusted feed host")
+                        currentUrl = nextUrl
+                        redirects++
+                        continue
                     }
-                    sb.toString()
+                    if (code !in 200..299) {
+                        throw IllegalStateException("HTTP $code")
+                    }
+                    val body = CloudApiSecurityGuard.readUtf8Bounded(conn.inputStream, MAX_FEED_BYTES)
+                    val feed = parseFeed(body)
+                    return@runCatching evaluate(feed, currentVersionCode, currentVersionName)
+                } finally {
+                    conn.disconnect()
                 }
-                val feed = parseFeed(body)
-                evaluate(feed, currentVersionCode, currentVersionName)
-            } finally {
-                conn.disconnect()
             }
+            throw SecurityException("Too many update feed redirects")
         }
     }
 }

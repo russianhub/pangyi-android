@@ -445,8 +445,8 @@ fun TranslateCompareScreen(
                                     }
                                 }
                             }
-                            if (!onlineStatus.isNullOrBlank()) {
-                                Text(onlineStatus!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            onlineStatus?.takeIf { it.isNotBlank() }?.let { status ->
+                                Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (onlineQuotaExceeded && !prefs.isProActive) {
                                 Button(
@@ -470,7 +470,11 @@ fun TranslateCompareScreen(
                     val displayed = if (showStressInResult) annotatedResult else RussianTextProcessor.stripStress(annotatedResult)
                     ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("辅译与重音结果", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            Text(
+                                if (ru) "Результат с ударениями" else "辅译与重音结果",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                             StressedRussianText(
                                 text = displayed,
                                 prefs = prefs.copy(showStressHighlights = showStressInResult),
@@ -490,23 +494,37 @@ fun TranslateCompareScreen(
                                 FilledTonalButton(
                                     onClick = {
                                         haptic.pangyiConfirm(prefs.hapticsEnabled)
-                                        ExportUtils.copyText(context, "旁译结果", displayed)
-                                        Toast.makeText(context, "已复制到剪贴板", Toast.LENGTH_SHORT).show()
+                                        ExportUtils.copyText(context, if (ru) "Результат Pangyi" else "旁译结果", displayed)
+                                        Toast.makeText(
+                                            context,
+                                            if (ru) "Скопировано в буфер обмена" else "已复制到剪贴板",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
                                     },
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(Icons.Rounded.ContentCopy, contentDescription = null)
-                                    Text(if (showStressInResult) " 复制带重音" else " 复制纯文本")
+                                    Text(
+                                        if (showStressInResult) {
+                                            if (ru) " С ударениями" else " 复制带重音"
+                                        } else {
+                                            if (ru) " Обычный текст" else " 复制纯文本"
+                                        }
+                                    )
                                 }
                                 OutlinedButton(
                                     onClick = {
                                         haptic.pangyiTap(prefs.hapticsEnabled)
-                                        ExportUtils.sharePlainText(context, "旁译俄语辅译结果", displayed)
+                                        ExportUtils.sharePlainText(
+                                            context,
+                                            if (ru) "Перевод Pangyi" else "旁译俄语辅译结果",
+                                            displayed
+                                        )
                                     },
                                     modifier = Modifier.weight(0.8f)
                                 ) {
                                     Icon(Icons.Rounded.Share, contentDescription = null)
-                                    Text(" 分享")
+                                    Text(if (ru) " Поделиться" else " 分享")
                                 }
                             }
                         }
@@ -514,7 +532,11 @@ fun TranslateCompareScreen(
                 }
 
                 if (tokenMatches.isNotEmpty()) {
-                    Text("21 万离线词库逐词释义（点按卡片可跟读）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (ru) "Пословный разбор из офлайн-словаря (нажмите для озвучки)" else "21 万离线词库逐词释义（点按卡片可跟读）",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
                     tokenMatches.forEach { (tok, lex) ->
                         val wordToSpeak = lex?.lemma ?: tok
                         Card(
@@ -535,9 +557,12 @@ fun TranslateCompareScreen(
                                         prefs = prefs,
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                                     )
-                                    Text(lex?.gloss ?: "未收录或专有名词", style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        lex?.gloss ?: if (ru) "Не найдено или имя собственное" else "未收录或专有名词",
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
                                 }
-                                Icon(Icons.Rounded.VolumeUp, contentDescription = "朗读", tint = MaterialTheme.colorScheme.primary)
+                                Icon(Icons.Rounded.VolumeUp, contentDescription = if (ru) "Озвучить" else "朗读", tint = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
@@ -562,10 +587,22 @@ fun TranslateCompareScreen(
                 filteredPairs.forEach { pair ->
                     ElevatedCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("${pair.sceneZh} · 中文原意：${pair.sourceZh}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Text("中式直译（容易生硬）：", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                "${pair.sceneZh} · ${if (ru) "Оригинал" else "中文原意"}：${pair.sourceZh}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                if (ru) "Буквальный перевод (неестественно):" else "中式直译（容易生硬）：",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             StressedRussianText(text = pair.literalRu, prefs = prefs, style = MaterialTheme.typography.bodyMedium)
-                            Text("地道俄语意译（推荐）：", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            Text(
+                                if (ru) "Естественный русский вариант (рекомендуется):" else "地道俄语意译（推荐）：",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                             StressedRussianText(
                                 text = pair.idiomaticRu,
                                 prefs = prefs,
@@ -586,27 +623,31 @@ fun TranslateCompareScreen(
                                 FilledTonalButton(
                                     onClick = {
                                         haptic.pangyiConfirm(prefs.hapticsEnabled)
-                                        ExportUtils.copyText(context, "地道意译", pair.idiomaticRu)
-                                        Toast.makeText(context, "已复制地道意译", Toast.LENGTH_SHORT).show()
+                                        ExportUtils.copyText(context, if (ru) "Естественный перевод" else "地道意译", pair.idiomaticRu)
+                                        Toast.makeText(
+                                            context,
+                                            if (ru) "Перевод скопирован" else "已复制地道意译",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
                                     },
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(Icons.Rounded.ContentCopy, contentDescription = null)
-                                    Text(" 复制意译")
+                                    Text(if (ru) " Копировать" else " 复制意译")
                                 }
                                 OutlinedButton(
                                     onClick = {
                                         haptic.pangyiTap(prefs.hapticsEnabled)
                                         ExportUtils.sharePlainText(
                                             context,
-                                            "地道俄语：${pair.sourceZh}",
-                                            "${pair.sourceZh}\n地道俄语：${pair.idiomaticRu}\n解析：${pair.noteZh}"
+                                            if (ru) "Выражение Pangyi: ${pair.sourceZh}" else "地道俄语：${pair.sourceZh}",
+                                            "${pair.sourceZh}\n${pair.idiomaticRu}\n${pair.noteZh}"
                                         )
                                     },
                                     modifier = Modifier.weight(0.8f)
                                 ) {
                                     Icon(Icons.Rounded.Share, contentDescription = null)
-                                    Text(" 分享")
+                                    Text(if (ru) " Поделиться" else " 分享")
                                 }
                             }
                         }

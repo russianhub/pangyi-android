@@ -166,5 +166,36 @@ class CrossPlatformSyncBridgeTest {
         assertEquals(6, outcome.mergedHeatmap[prevDay])
         assertEquals(2, outcome.addedCheckInDays)
         assertEquals(null, outcome.mergedDailyReviewGoal)
+        assertEquals(null, outcome.mergedEbbinghausIntensity)
+    }
+
+    @Test
+    fun unifiedV2MapsIosEbbinghausIntensityAndClampsRemoteStages() {
+        val today = LocalDate.of(2026, 12, 20).toEpochDay()
+        val localPrefs = AppPreferences(dailyReviewGoal = 15)
+
+        val remoteJson = """
+            {
+              "schemaVersion": 2,
+              "platform": "ios",
+              "savedWords": [
+                {"id": "w1", "lemma": "дом", "stress": "до́м", "gloss": "家", "stage": 99, "nextReviewEpochDay": -5, "correctCount": -2, "wrongCount": -1}
+              ],
+              "goals": {
+                "dailyReviewGoal": 25,
+                "ebbinghausIntensity": "GENTLE",
+                "updatedAtISO": "2026-12-20T10:00:00Z"
+              }
+            }
+        """.trimIndent()
+
+        val outcome = CrossPlatformSyncBridge.parseAndMerge(remoteJson, localPrefs, today).getOrThrow()
+        assertEquals(25, outcome.mergedDailyReviewGoal)
+        assertEquals(app.pangyi.android.core.EbbinghausIntensity.RELAXED, outcome.mergedEbbinghausIntensity)
+        assertEquals(7, outcome.mergedVocab.first().stage)
+        assertEquals(0, outcome.mergedVocab.first().correctCount)
+        assertEquals(app.pangyi.android.core.EbbinghausIntensity.INTENSIVE, CrossPlatformSyncBridge.parseEbbinghausIntensity("SPRINT"))
+        assertEquals(app.pangyi.android.core.EbbinghausIntensity.RELAXED, CrossPlatformSyncBridge.parseEbbinghausIntensity("gentle"))
+        assertEquals(null, CrossPlatformSyncBridge.parseEbbinghausIntensity("UNKNOWN"))
     }
 }

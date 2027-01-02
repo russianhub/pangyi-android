@@ -480,16 +480,16 @@ fun SettingsScreen(
                         }
                     }
 
-                    if (privacyStatusText != null) {
+                    privacyStatusText?.let { status ->
                         Text(
-                            text = privacyStatusText!!,
+                            text = status,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
-                    if (privacyErrorText != null) {
+                    privacyErrorText?.let { err ->
                         Text(
-                            text = privacyErrorText!!,
+                            text = err,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )
@@ -686,7 +686,11 @@ fun SettingsScreen(
                         }
                     }
 
-                    Text("艾宾浩斯复习强度", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text(
+                        if (ru) "Интенсивность повторений Эббингауза" else "艾宾浩斯复习强度",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         EbbinghausIntensity.entries.forEach { level ->
                             FilterChip(
@@ -695,12 +699,15 @@ fun SettingsScreen(
                                     haptic.pangyiTap(prefs.hapticsEnabled)
                                     scope.launch { prefsRepo.updateEbbinghausIntensity(level) }
                                 },
-                                label = { Text(level.titleZh) }
+                                label = { Text(if (ru) level.titleRu else level.titleZh) }
                             )
                         }
                     }
 
-                    Text("每日复习目标：${prefs.dailyReviewGoal} 词", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (ru) "Ежедневная цель повторений: ${prefs.dailyReviewGoal} слов" else "每日复习目标：${prefs.dailyReviewGoal} 词",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                     Slider(
                         value = prefs.dailyReviewGoal.toFloat(),
                         onValueChange = { v ->
@@ -714,14 +721,18 @@ fun SettingsScreen(
                             haptic.pangyiTap(prefs.hapticsEnabled)
                             scope.launch {
                                 prefsRepo.resetDisplayPreferences()
-                                Toast.makeText(context, "已恢复默认显示与朗读设置（学习记录已保留）", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(
+                                    context,
+                                    if (ru) "Настройки отображения и речи сброшены (прогресс сохранён)" else "已恢复默认显示与朗读设置（学习记录已保留）",
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Icon(Icons.Rounded.Refresh, contentDescription = null)
-                        Text(" 恢复默认偏好（保留学习记录）")
+                        Text(if (ru) " Сбросить настройки (прогресс сохранится)" else " 恢复默认偏好（保留学习记录）")
                     }
                 }
             }

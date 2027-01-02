@@ -201,7 +201,11 @@ fun ReviewScreen(
                     Column {
                         Text(if (ru) "Повтор" else "复习", fontWeight = FontWeight.Bold)
                         Text(
-                            text = "${stats.rankTitleZh} · ${prefs.ebbinghausIntensity.titleZh}",
+                            text = if (ru) {
+                                "${stats.rankTitleZh} · ${prefs.ebbinghausIntensity.titleRu}"
+                            } else {
+                                "${stats.rankTitleZh} · ${prefs.ebbinghausIntensity.titleZh}"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -212,7 +216,10 @@ fun ReviewScreen(
                         haptic.pangyiTap(prefs.hapticsEnabled)
                         onOpenAccountRanking()
                     }) {
-                        Icon(Icons.Rounded.EmojiEvents, contentDescription = "西伯利亚自习风云榜")
+                        Icon(
+                            Icons.Rounded.EmojiEvents,
+                            contentDescription = if (ru) "Транссибирский рейтинг" else "西伯利亚自习风云榜"
+                        )
                     }
                 }
             )

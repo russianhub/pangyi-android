@@ -35,10 +35,10 @@ enum class AppFontScalePreference(val titleZh: String, val titleRu: String, val 
     EXTRA_LARGE("护眼超大", "Очень крупный", 1.24f)
 }
 
-enum class EbbinghausIntensity(val titleZh: String, val intervalsDays: List<Int>) {
-    RELAXED("轻松护肝", listOf(1, 2, 4, 8, 16, 32, 64)),
-    STANDARD("标准艾宾浩斯", listOf(1, 2, 4, 7, 15, 30, 60)),
-    INTENSIVE("高考冲刺", listOf(1, 1, 2, 4, 7, 14, 30))
+enum class EbbinghausIntensity(val titleZh: String, val titleRu: String, val intervalsDays: List<Int>) {
+    RELAXED("轻松护肝", "Спокойный", listOf(1, 2, 4, 8, 16, 32, 64)),
+    STANDARD("标准艾宾浩斯", "Стандарт", listOf(1, 2, 4, 7, 15, 30, 60)),
+    INTENSIVE("高考冲刺", "Интенсив", listOf(1, 1, 2, 4, 7, 14, 30))
 }
 
 data class AppPreferences(
@@ -385,10 +385,11 @@ class AppPreferencesRepository(private val context: Context) {
                 it[Keys.CLOUD_USER_ID] = cleanUid
             }
             if (switchedAccount) {
-                // Account switch: isolate Pro entitlement, reset sync revision & fail-closed leaderboard visibility
+                // Account switch: isolate Pro entitlement, sync tombstones, revision & fail-closed leaderboard visibility
                 it[Keys.CLOUD_SYNC_REVISION] = 0
                 it[Keys.CLOUD_LEADERBOARD_PUBLIC] = false
                 it[Keys.PRO_ENTITLEMENT] = ""
+                it[Keys.SYNC_TOMBSTONES] = ""
             }
             it[Keys.CLOUD_AUTH_TOKEN] = token
             it[Keys.CLOUD_USERNAME] = cleanUsername
@@ -474,6 +475,7 @@ class AppPreferencesRepository(private val context: Context) {
             it[Keys.CLOUD_LAST_RANK] = 0
             it[Keys.CLOUD_LEADERBOARD_PUBLIC] = false
             it[Keys.PRO_ENTITLEMENT] = ""
+            it[Keys.SYNC_TOMBSTONES] = ""
         }
     }
 
@@ -598,6 +600,7 @@ class AppPreferencesRepository(private val context: Context) {
                 prefs[Keys.FOCUS_TOTAL_SECONDS] = outcome.mergedFocusTotalSeconds
             }
             outcome.mergedDailyReviewGoal?.let { prefs[Keys.DAILY_GOAL] = it.coerceIn(5, 100) }
+            outcome.mergedEbbinghausIntensity?.let { prefs[Keys.EBBINGHAUS] = it.name }
             outcome.mergedProfile?.let { prof ->
                 if (prof.displayName.isNotBlank()) prefs[Keys.CLOUD_DISPLAY_NAME] = prof.displayName
                 if (prof.avatarId.isNotBlank()) prefs[Keys.CLOUD_AVATAR_ID] = prof.avatarId

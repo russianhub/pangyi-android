@@ -456,14 +456,14 @@ fun AccountAndRankingScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "已登录 @${prefs.cloudUsername}",
+                                        text = if (ru) "Вход выполнен: @${prefs.cloudUsername}" else "已登录 @${prefs.cloudUsername}",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "与苹果版实时同步头像、目标与自习学时",
+                                        text = if (ru) "Синхронизация профиля, цели и времени с iOS" else "与苹果版实时同步头像、目标与自习学时",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -479,18 +479,22 @@ fun AccountAndRankingScreen(
                                             board = null
                                             cheeredIds = emptySet()
                                             prefsRepo.clearCloudSession()
-                                            Toast.makeText(context, "已安全退出云账号", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(
+                                                context,
+                                                if (ru) "Вы вышли из облачного аккаунта" else "已安全退出云账号",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
                                             loadLeaderboard()
                                         }
                                     }) {
                                         Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Text(" 退出")
+                                        Text(if (ru) " Выйти" else " 退出")
                                     }
                                     TextButton(
                                         enabled = !deleteBusy,
                                         onClick = { showDeleteAccountDialog = true }
                                     ) {
-                                        Text("注销", color = MaterialTheme.colorScheme.error)
+                                        Text(if (ru) "Удалить" else "注销", color = MaterialTheme.colorScheme.error)
                                     }
                                 }
                             }
@@ -498,7 +502,7 @@ fun AccountAndRankingScreen(
 
                         // 12 Russian Avatars (exact iOS PangyiAvatar set)
                         Text(
-                            text = "选择俄式专属头像",
+                            text = if (ru) "Выберите аватар" else "选择俄式专属头像",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -654,13 +658,21 @@ fun AccountAndRankingScreen(
                                                 )
                                                 password = ""
                                                 showAuthPanel = false
-                                                Toast.makeText(context, "登录成功，已与苹果版互通！", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(
+                                                    context,
+                                                    if (ru) "Вход выполнен, синхронизация с iOS активна!" else "登录成功，已与苹果版互通！",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
                                                 loadLeaderboard()
                                             } else {
-                                                authHint = resp.message ?: "请检查用户名和密码"
+                                                authHint = resp.message ?: if (ru) "Проверьте логин и пароль" else "请检查用户名和密码"
                                             }
                                         }.onFailure { err ->
-                                            authHint = err.message ?: "无法连接云端服务，当前已自动启用本地西伯利亚伴学榜。"
+                                            authHint = err.message ?: if (ru) {
+                                                "Нет связи с сервером, включён локальный Транссибирский рейтинг."
+                                            } else {
+                                                "无法连接云端服务，当前已自动启用本地西伯利亚伴学榜。"
+                                            }
                                         }
                                     }
                                 },
@@ -675,7 +687,13 @@ fun AccountAndRankingScreen(
                                         color = Color.White
                                     )
                                 } else {
-                                    Text(if (isRegisterMode) "注册并加入西伯利亚风云榜" else "登录旁译账号")
+                                    Text(
+                                        if (isRegisterMode) {
+                                            if (ru) "Создать аккаунт и войти в рейтинг" else "注册并加入西伯利亚风云榜"
+                                        } else {
+                                            if (ru) "Войти в аккаунт Pangyi" else "登录旁译账号"
+                                        }
+                                    )
                                 }
                             }
                         }
