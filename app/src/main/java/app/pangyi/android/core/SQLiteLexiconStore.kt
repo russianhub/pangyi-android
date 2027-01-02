@@ -3,6 +3,8 @@ package app.pangyi.android.core
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -17,11 +19,12 @@ class SQLiteLexiconStore(
     private val coreFallback: () -> List<CoreLexiconEntry>
 ) {
     private val json = Json { ignoreUnknownKeys = true }
-    private var ruZhDb: SQLiteDatabase? = null
-    private var zhRuDb: SQLiteDatabase? = null
-    private var ruZhCount: Int = 0
-    private var zhRuCount: Int = 0
-    private var initialized: Boolean = false
+    private val initMutex = Mutex()
+    @Volatile private var ruZhDb: SQLiteDatabase? = null
+    @Volatile private var zhRuDb: SQLiteDatabase? = null
+    @Volatile private var ruZhCount: Int = 0
+    @Volatile private var zhRuCount: Int = 0
+    @Volatile private var initialized: Boolean = false
 
     companion object {
         private const val ASSET_DIR = "lexicon"
@@ -111,24 +114,30 @@ class SQLiteLexiconStore(
 
     suspend fun initialize(): LexiconStatus = withContext(Dispatchers.IO) {
         if (!initialized) {
-            val outDir = File(context.filesDir, "lexicon").apply { mkdirs() }
-            val ruZhFile = extractAssetIfPresent(RU_ZH_FILE, File(outDir, RU_ZH_FILE))
-            val zhRuFile = extractAssetIfPresent(ZH_RU_FILE, File(outDir, ZH_RU_FILE))
+            initMutex.withLock {
+                if (!initialized) {
+                    val outDir = File(context.filesDir, "lexicon").apply { mkdirs() }
+                    val ruZhFile = extractAssetIfPresent(RU_ZH_FILE, File(outDir, RU_ZH_FILE))
+                    val zhRuFile = extractAssetIfPresent(ZH_RU_FILE, File(outDir, ZH_RU_FILE))
 
-            if (ruZhFile != null && ruZhFile.exists()) {
-                ruZhDb = runCatching {
-                    SQLiteDatabase.openDatabase(ruZhFile.path, null, SQLiteDatabase.OPEN_READONLY)
-                }.getOrNull()
-                ruZhCount = ruZhDb?.let { readEntryCount(it) } ?: 0
-            }
+                    if (ruZhFile != null && ruZhFile.exists()) {
+                        runCatching { ruZhDb?.close() }
+                        ruZhDb = runCatching {
+                            SQLiteDatabase.openDatabase(ruZhFile.path, null, SQLiteDatabase.OPEN_READONLY)
+                        }.getOrNull()
+                        ruZhCount = ruZhDb?.let { readEntryCount(it) } ?: 0
+                    }
 
-            if (zhRuFile != null && zhRuFile.exists()) {
-                zhRuDb = runCatching {
-                    SQLiteDatabase.openDatabase(zhRuFile.path, null, SQLiteDatabase.OPEN_READONLY)
-                }.getOrNull()
-                zhRuCount = zhRuDb?.let { readEntryCount(it) } ?: 0
+                    if (zhRuFile != null && zhRuFile.exists()) {
+                        runCatching { zhRuDb?.close() }
+                        zhRuDb = runCatching {
+                            SQLiteDatabase.openDatabase(zhRuFile.path, null, SQLiteDatabase.OPEN_READONLY)
+                        }.getOrNull()
+                        zhRuCount = zhRuDb?.let { readEntryCount(it) } ?: 0
+                    }
+                    initialized = true
+                }
             }
-            initialized = true
         }
         status()
     }
@@ -354,21 +363,36 @@ class SQLiteLexiconStore(
             return target
         }
 
-        val tmp = File(target.parentFile, "$fileName.tmp")
-        return runCatching {
+        val tmp = File(target.parentFile, "$fileName.${System.nanoTime()}.tmp")
+        return try {
             context.assets.open(assetPath).use { input ->
                 tmp.outputStream().use { output ->
                     input.copyTo(output, bufferSize = 64 * 1024)
                 }
             }
-            if (target.exists()) target.delete()
-            tmp.renameTo(target)
-            target
-        }.getOrNull()
+            if (target.exists() && !target.delete()) {
+                // Fallback overwrite if existing file could not be unlinked first
+                tmp.copyTo(target, overwrite = true)
+            } else if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
+            }
+            target.takeIf { it.exists() && it.length() > 0 }
+        } catch (_: Throwable) {
+            null
+        } finally {
+            if (tmp.exists()) {
+                runCatching { tmp.delete() }
+            }
+        }
     }
 
     fun close() {
         runCatching { ruZhDb?.close() }
         runCatching { zhRuDb?.close() }
+        ruZhDb = null
+        zhRuDb = null
+        ruZhCount = 0
+        zhRuCount = 0
+        initialized = false
     }
 }
