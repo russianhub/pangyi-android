@@ -286,7 +286,7 @@ fun SettingsScreen(
                         )
                         Text(
                             text = if (ru) {
-                                "${station.emoji} ${station.nameRu} · Сегодня ${StudyArenaFallbackBuilder.formatDuration(prefs.effectiveTodayFocusSeconds)}"
+                                "${station.emoji} ${station.nameRu} · Сегодня ${StudyArenaFallbackBuilder.formatDuration(prefs.effectiveTodayFocusSeconds, ru = true)}"
                             } else {
                                 "${station.emoji} ${station.nameZh} · 今日专注 ${StudyArenaFallbackBuilder.formatDuration(prefs.effectiveTodayFocusSeconds)}"
                             },

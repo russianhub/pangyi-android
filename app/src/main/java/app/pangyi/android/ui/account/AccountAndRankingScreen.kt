@@ -116,7 +116,7 @@ fun AccountAndRankingScreen(
     }
     val cardBorder = if (isDark) PangyiCardBorderDark else PangyiCardBorderLight
     val ru = prefs.usesRussianUi
-    val client = remember(prefs.cloudApiBaseUrl) { StudyArenaClient(prefs.cloudApiBaseUrl) }
+    val client = remember(prefs.cloudApiBaseUrl, ru) { StudyArenaClient(prefs.cloudApiBaseUrl, ru = ru) }
     val cloudClient = remember(prefs.cloudApiBaseUrl, ru) { CloudAccountClient(prefs.cloudApiBaseUrl, ru = ru) }
     var syncBusy by remember { mutableStateOf(false) }
     var syncStatusText by remember { mutableStateOf<String?>(null) }
@@ -262,7 +262,7 @@ fun AccountAndRankingScreen(
                         val share = if (ru) {
                             "🚂 Pangyi · Транссибирский рейтинг\n" +
                                 "Станция: ${myStation.emoji} ${myStation.nameRu}\n" +
-                                "Сегодня: ${StudyArenaFallbackBuilder.formatDuration(prefs.effectiveTodayFocusSeconds)} · Место: $rankText\n" +
+                                "Сегодня: ${StudyArenaFallbackBuilder.formatDuration(prefs.effectiveTodayFocusSeconds, ru = true)} · Место: $rankText\n" +
                                 "Девиз: ${prefs.cloudMottoRu}"
                         } else {
                             "🚂 旁译俄语 · 西伯利亚自习风云榜\n" +

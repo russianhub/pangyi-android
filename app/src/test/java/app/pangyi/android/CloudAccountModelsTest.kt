@@ -161,4 +161,34 @@ class CloudAccountModelsTest {
         assertEquals(null, hiddenSubmit.rank)
         assertEquals(false, hiddenSubmit.leaderboardPublic)
     }
+
+    @Test
+    fun cloudApiSecurityGuardEnforcesHttpsNoUserInfoAndBoundedReads() {
+        assertEquals(
+            "https://pangyi-ios-api.knm376870.workers.dev",
+            app.pangyi.android.core.CloudApiSecurityGuard.normalizeSecureBaseUrl("  https://pangyi-ios-api.knm376870.workers.dev/  ")
+        )
+        assertEquals(
+            "https://pangyi-ios-api.knm376870.workers.dev",
+            app.pangyi.android.core.CloudApiSecurityGuard.normalizeSecureBaseUrl("   ")
+        )
+        assertEquals(null, app.pangyi.android.core.CloudApiSecurityGuard.normalizeSecureBaseUrl("http://pangyi-ios-api.knm376870.workers.dev"))
+        assertEquals(null, app.pangyi.android.core.CloudApiSecurityGuard.normalizeSecureBaseUrl("https://user:pass@pangyi-ios-api.knm376870.workers.dev"))
+        assertEquals(null, app.pangyi.android.core.CloudApiSecurityGuard.normalizeSecureBaseUrl("https://pangyi-ios-api.knm376870.workers.dev?foo=bar"))
+        assertEquals(null, app.pangyi.android.core.CloudApiSecurityGuard.normalizeSecureBaseUrl("https://pangyi-ios-api.knm376870.workers.dev#frag"))
+        assertEquals(null, app.pangyi.android.core.CloudApiSecurityGuard.normalizeSecureBaseUrl("file:///etc/passwd"))
+
+        val okBytes = "hello".toByteArray(Charsets.UTF_8)
+        assertEquals(
+            "hello",
+            app.pangyi.android.core.CloudApiSecurityGuard.readUtf8Bounded(okBytes.inputStream(), maxBytes = 16)
+        )
+        val tooBig = runCatching {
+            app.pangyi.android.core.CloudApiSecurityGuard.readUtf8Bounded("0123456789".toByteArray().inputStream(), maxBytes = 4)
+        }
+        assertTrue(tooBig.isFailure)
+
+        assertEquals("1 ч 30 мин", app.pangyi.android.core.StudyArenaFallbackBuilder.formatDuration(5400, ru = true))
+        assertEquals("45 мин", app.pangyi.android.core.StudyArenaFallbackBuilder.formatDuration(2700, ru = true))
+    }
 }

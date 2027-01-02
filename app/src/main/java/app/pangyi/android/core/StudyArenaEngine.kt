@@ -6,6 +6,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.URLEncoder
 import java.time.Instant
@@ -331,11 +332,15 @@ object StudyArenaFallbackBuilder {
             "Уче́нье — свет, а неуче́нье — тьма", 8, 42, 42, "lookup", true, emptyList(), 2)
     )
 
-    fun formatDuration(seconds: Int): String {
+    fun formatDuration(seconds: Int, ru: Boolean = false): String {
         val totalMin = (seconds.coerceAtLeast(0)) / 60
         val h = totalMin / 60
         val m = totalMin % 60
-        return if (h > 0) "${h}小时${m}分" else "${m}分钟"
+        return if (h > 0) {
+            if (ru) "${h} ч ${m} мин" else "${h}小时${m}分"
+        } else {
+            if (ru) "${m} мин" else "${m}分钟"
+        }
     }
 
     fun activityLabelZh(raw: String): String = when (raw) {
@@ -463,9 +468,9 @@ object StudyArenaFallbackBuilder {
 }
 
 class StudyArenaClient(
-    baseUrl: String = DEFAULT_CLOUD_API_BASE_URL
+    private val rawBaseUrl: String = DEFAULT_CLOUD_API_BASE_URL,
+    private val ru: Boolean = false
 ) {
-    private val cleanBaseUrl = baseUrl.trim().trimEnd('/').ifBlank { DEFAULT_CLOUD_API_BASE_URL }
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -589,9 +594,14 @@ class StudyArenaClient(
         token: String?
     ): Result<T> = withContext(Dispatchers.IO) {
         runCatching {
+            val cleanBaseUrl = CloudApiSecurityGuard.normalizeSecureBaseUrl(rawBaseUrl)
+                ?: throw IllegalStateException(
+                    if (ru) "Небезопасный адрес облачного сервиса (требуется HTTPS)." else "云端服务地址无效或不安全（仅允许 HTTPS）。"
+                )
             val bodyBytes = body?.toByteArray(Charsets.UTF_8) ?: ByteArray(0)
             val conn = (URL("$cleanBaseUrl$path").openConnection() as HttpURLConnection).apply {
                 requestMethod = method
+                instanceFollowRedirects = false
                 connectTimeout = 10_000
                 readTimeout = 15_000
                 setRequestProperty("Accept", "application/json")
@@ -614,14 +624,16 @@ class StudyArenaClient(
                 }
                 val code = conn.responseCode
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-                val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                val raw = CloudApiSecurityGuard.readUtf8Bounded(stream)
                 if (code !in 200..299) {
                     val envErr = runCatching { json.decodeFromString<ArenaErrorEnvelope>(raw) }.getOrNull()
                     throw IllegalStateException(
-                        PangyiErrorMapper.toUserMessage(code, envErr?.error, envErr?.message)
+                        PangyiErrorMapper.toUserMessage(code, envErr?.error, envErr?.message, ru = ru)
                     )
                 }
                 json.decodeFromString<T>(raw)
+            } catch (e: SocketTimeoutException) {
+                throw IllegalStateException(PangyiErrorMapper.toUserMessage(504, null, ru = ru))
             } finally {
                 conn.disconnect()
             }
