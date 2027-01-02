@@ -199,7 +199,7 @@ fun SpeakingScreen(
                 item { Spacer(Modifier.height(16.dp)) }
             }
         } else {
-            val scn = selected!!
+            val scn = selected ?: return@Scaffold
             val answeredCount = scn.turns.count { pickedOptions.containsKey(it.id) }
             val correctCount = scn.turns.count { turn ->
                 val chosenId = pickedOptions[turn.id]

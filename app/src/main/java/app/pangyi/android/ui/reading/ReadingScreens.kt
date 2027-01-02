@@ -139,9 +139,11 @@ fun ReadingScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            val activeArticle = selectedArticle
+            val activeNews = selectedNews
             when {
-                selectedArticle != null -> {
-                    val art = selectedArticle!!
+                activeArticle != null -> {
+                    val art = activeArticle
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -234,8 +236,8 @@ fun ReadingScreen(
                     }
                 }
 
-                selectedNews != null -> {
-                    val news = selectedNews!!
+                activeNews != null -> {
+                    val news = activeNews
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

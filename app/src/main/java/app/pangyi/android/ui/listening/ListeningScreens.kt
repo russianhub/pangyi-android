@@ -213,9 +213,9 @@ fun ListeningScreen(
                 item { Spacer(Modifier.height(16.dp)) }
             }
         } else {
-            val dlg = selected!!
+            val dlg = selected ?: return@Scaffold
             val safeIdx = lineIdx.coerceIn(0, (dlg.lines.size - 1).coerceAtLeast(0))
-            val line = dlg.lines[safeIdx]
+            val line = dlg.lines.getOrNull(safeIdx) ?: return@Scaffold
             val progress = if (dlg.lines.isEmpty()) 0f else (safeIdx + 1).toFloat() / dlg.lines.size.toFloat()
             val expectedRawWords = line.ruText
                 .split(Regex("\\s+"))

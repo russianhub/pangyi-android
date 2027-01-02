@@ -117,29 +117,50 @@ fun ExamsScreen(
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-                title = { Text("高考 / 专四俄语专区（${questions.size} 题）", fontWeight = FontWeight.Bold) },
+                title = {
+                    val ru = prefs.usesRussianUi
+                    Text(
+                        if (ru) "Экзамены ЕГЭ / ТРКИ (${questions.size})" else "高考 / 专四俄语专区（${questions.size} 题）",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
                 navigationIcon = {
+                    val ru = prefs.usesRussianUi
                     IconButton(onClick = {
                         haptic.pangyiTap(prefs.hapticsEnabled)
                         onBack()
                     }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = if (ru) "Назад" else "返回")
                     }
                 },
                 actions = {
+                    val ru = prefs.usesRussianUi
                     IconButton(onClick = {
                         val subset = activePool.take(25)
                         if (subset.isNotEmpty()) {
                             haptic.pangyiConfirm(prefs.hapticsEnabled)
-                            val pdfFile = ExportUtils.exportExamPaperToA4Pdf(
-                                context,
-                                "旁译俄语 · $selectedType 精选试卷（${subset.size} 题）",
-                                subset
-                            )
-                            Toast.makeText(context, "已生成原生 A4 PDF：${pdfFile.name}", Toast.LENGTH_LONG).show()
+                            runCatching {
+                                ExportUtils.exportExamPaperToA4Pdf(
+                                    context,
+                                    if (ru) "Pangyi · $selectedType (${subset.size})" else "旁译俄语 · $selectedType 精选试卷（${subset.size} 题）",
+                                    subset
+                                )
+                            }.onSuccess { pdfFile ->
+                                Toast.makeText(
+                                    context,
+                                    if (ru) "PDF создан: ${pdfFile.name}" else "已生成原生 A4 PDF：${pdfFile.name}",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }.onFailure {
+                                Toast.makeText(
+                                    context,
+                                    if (ru) "Не удалось создать PDF" else "PDF 导出失败，请检查存储空间后重试",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
                         }
                     }) {
-                        Icon(Icons.Rounded.PictureAsPdf, contentDescription = "导出 A4 PDF")
+                        Icon(Icons.Rounded.PictureAsPdf, contentDescription = if (ru) "Экспорт A4 PDF" else "导出 A4 PDF")
                     }
                 }
             )

@@ -163,7 +163,7 @@ fun GrammarScreen(
                 item { Spacer(Modifier.height(16.dp)) }
             }
         } else {
-            val lesson = selected!!
+            val lesson = selected ?: return@Scaffold
             val doneQ = lesson.questions.count { answers.containsKey(it.id) }
             val okQ = lesson.questions.count { answers[it.id] == it.answerIndex }
             val progress = if (lesson.questions.isEmpty()) 1f else doneQ.toFloat() / lesson.questions.size.toFloat()

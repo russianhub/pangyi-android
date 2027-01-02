@@ -426,7 +426,12 @@ fun TranslateCompareScreen(
                                     FilledTonalButton(
                                         onClick = {
                                             haptic.pangyiConfirm(prefs.hapticsEnabled)
-                                            ExportUtils.copyText(context, "旁译在线翻译", onlineTranslation)
+                                            ExportUtils.copyText(
+                                                context,
+                                                if (ru) "Онлайн-перевод Pangyi" else "旁译在线翻译",
+                                                onlineTranslation,
+                                                ru = ru
+                                            )
                                         },
                                         modifier = Modifier.weight(1f)
                                     ) {
@@ -436,7 +441,11 @@ fun TranslateCompareScreen(
                                     OutlinedButton(
                                         onClick = {
                                             haptic.pangyiTap(prefs.hapticsEnabled)
-                                            ExportUtils.sharePlainText(context, "旁译俄语在线翻译", "$inputText\n\n$onlineTranslation")
+                                            ExportUtils.sharePlainText(
+                                                context,
+                                                if (ru) "Онлайн-перевод Pangyi" else "旁译俄语在线翻译",
+                                                "$inputText\n\n$onlineTranslation"
+                                            )
                                         },
                                         modifier = Modifier.weight(0.8f)
                                     ) {
@@ -494,7 +503,13 @@ fun TranslateCompareScreen(
                                 FilledTonalButton(
                                     onClick = {
                                         haptic.pangyiConfirm(prefs.hapticsEnabled)
-                                        ExportUtils.copyText(context, if (ru) "Результат Pangyi" else "旁译结果", displayed)
+                                        ExportUtils.copyText(
+                                            context,
+                                            if (ru) "Результат Pangyi" else "旁译结果",
+                                            displayed,
+                                            ru = ru,
+                                            showToast = false
+                                        )
                                         Toast.makeText(
                                             context,
                                             if (ru) "Скопировано в буфер обмена" else "已复制到剪贴板",
@@ -623,7 +638,13 @@ fun TranslateCompareScreen(
                                 FilledTonalButton(
                                     onClick = {
                                         haptic.pangyiConfirm(prefs.hapticsEnabled)
-                                        ExportUtils.copyText(context, if (ru) "Естественный перевод" else "地道意译", pair.idiomaticRu)
+                                        ExportUtils.copyText(
+                                            context,
+                                            if (ru) "Естественный перевод" else "地道意译",
+                                            pair.idiomaticRu,
+                                            ru = ru,
+                                            showToast = false
+                                        )
                                         Toast.makeText(
                                             context,
                                             if (ru) "Перевод скопирован" else "已复制地道意译",
