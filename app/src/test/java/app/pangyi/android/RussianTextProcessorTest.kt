@@ -2,6 +2,7 @@ package app.pangyi.android
 
 import androidx.compose.ui.graphics.Color
 import app.pangyi.android.core.RussianTextProcessor
+import app.pangyi.android.core.RussianTtsManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -41,5 +42,14 @@ class RussianTextProcessorTest {
             stressColor = Color.Red
         )
         assertTrue(plain.spanStyles.isEmpty())
+    }
+
+    @Test
+    fun prepareSpokenText_stripsAcuteAccentsAndCapsMaxLength() {
+        assertEquals("привет мир", RussianTtsManager.prepareSpokenText("  приве́т   ми́р \n "))
+        assertEquals("", RussianTtsManager.prepareSpokenText("   \t\n "))
+        val huge = "а".repeat(5_000)
+        assertEquals(RussianTtsManager.MAX_TTS_CHARS, RussianTtsManager.prepareSpokenText(huge).length)
+        assertEquals("приве", RussianTtsManager.prepareSpokenText("приве́т", maxChars = 5))
     }
 }
