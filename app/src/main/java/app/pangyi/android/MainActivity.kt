@@ -9,6 +9,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
 import app.pangyi.android.core.AppPreferences
 import app.pangyi.android.core.AppPreferencesRepository
 import app.pangyi.android.core.OfflineDataRepository
@@ -16,6 +17,8 @@ import app.pangyi.android.core.RussianTtsManager
 import app.pangyi.android.core.SQLiteLexiconStore
 import app.pangyi.android.ui.navigation.PangyiAppRoot
 import app.pangyi.android.ui.theme.PangyiTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private lateinit var prefsRepo: AppPreferencesRepository
@@ -29,6 +32,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         prefsRepo = AppPreferencesRepository(applicationContext)
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching { prefsRepo.migratePlaintextTokenIfNeeded() }
+        }
         offlineRepo = OfflineDataRepository(applicationContext)
         lexiconStore = SQLiteLexiconStore(applicationContext) {
             offlineRepo.coreLexicon.entries

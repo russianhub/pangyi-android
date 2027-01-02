@@ -328,7 +328,7 @@ class AppPreferencesRepository(private val context: Context) {
             studyHeatmap = heatmap,
             recentSearches = recent,
             examWrongIds = wrongIds,
-            cloudAuthToken = prefs[Keys.CLOUD_AUTH_TOKEN] ?: "",
+            cloudAuthToken = SecureTokenVault.decryptToken(prefs[Keys.CLOUD_AUTH_TOKEN] ?: ""),
             cloudUsername = prefs[Keys.CLOUD_USERNAME] ?: "",
             cloudDisplayName = prefs[Keys.CLOUD_DISPLAY_NAME] ?: "",
             cloudAvatarId = (prefs[Keys.CLOUD_AVATAR_ID] ?: PangyiAvatar.COSMONAUT.id)
@@ -363,6 +363,22 @@ class AppPreferencesRepository(private val context: Context) {
         )
     }
 
+    /**
+     * Upgrades any legacy plaintext Bearer token already persisted in DataStore to
+     * hardware-backed Keystore AES-256-GCM ciphertext without forcing re-login.
+     */
+    suspend fun migratePlaintextTokenIfNeeded() {
+        context.pangyiDataStore.edit { prefs ->
+            val raw = prefs[Keys.CLOUD_AUTH_TOKEN].orEmpty().trim()
+            if (raw.isNotEmpty() && !SecureTokenVault.isEncrypted(raw)) {
+                val sealed = SecureTokenVault.encryptToken(raw)
+                if (SecureTokenVault.isEncrypted(sealed)) {
+                    prefs[Keys.CLOUD_AUTH_TOKEN] = sealed
+                }
+            }
+        }
+    }
+
     suspend fun updateCloudSession(
         token: String,
         username: String,
@@ -391,7 +407,7 @@ class AppPreferencesRepository(private val context: Context) {
                 it[Keys.PRO_ENTITLEMENT] = ""
                 it[Keys.SYNC_TOMBSTONES] = ""
             }
-            it[Keys.CLOUD_AUTH_TOKEN] = token
+            it[Keys.CLOUD_AUTH_TOKEN] = SecureTokenVault.encryptToken(token)
             it[Keys.CLOUD_USERNAME] = cleanUsername
             it[Keys.CLOUD_DISPLAY_NAME] = displayName
             if (!avatarId.isNullOrBlank()) it[Keys.CLOUD_AVATAR_ID] = avatarId

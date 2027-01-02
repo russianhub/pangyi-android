@@ -1,7 +1,5 @@
 package app.pangyi.android.ui.settings
 
-import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
 import app.pangyi.android.BuildConfig
 import app.pangyi.android.core.AppUpdateCheckOutcome
@@ -121,9 +119,7 @@ fun SettingsScreen(
     var updateError by remember { mutableStateOf<String?>(null) }
 
     fun openExternalUrl(url: String) {
-        runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        }
+        ExportUtils.openExternalHttpsUrl(context, url, ru = ru)
     }
 
     val ttsAvailability by tts.availability.collectAsState()
@@ -785,7 +781,8 @@ fun SettingsScreen(
                                 ExportUtils.sharePlainText(
                                     context,
                                     if (ru) "Резервная копия данных Pangyi (JSON)" else "旁译俄语学习数据备份 JSON",
-                                    backup
+                                    backup,
+                                    ru = ru
                                 )
                             },
                             modifier = Modifier.weight(1f)

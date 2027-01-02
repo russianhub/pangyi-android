@@ -4,8 +4,11 @@ import app.pangyi.android.core.ExportUtils
 import app.pangyi.android.core.MorphologyGroup
 import app.pangyi.android.core.MorphologyParadigm
 import app.pangyi.android.core.MorphologyRow
+import app.pangyi.android.core.QuickLookupEngineStore
 import app.pangyi.android.core.SavedVocabItem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -83,5 +86,32 @@ class ExportAndToolsTest {
         val many = (1..35).map { SavedVocabItem("$it", "word$it", "word$it", "释义$it") }
         assertEquals(ExportUtils.FREE_EXPORT_LIMIT, ExportUtils.sliceForTier(many, isPro = false).size)
         assertEquals(35, ExportUtils.sliceForTier(many, isPro = true).size)
+    }
+
+    @Test
+    fun isSafeHttpsUrl_blocksNonHttpsAndMaliciousSchemes() {
+        assertTrue(ExportUtils.isSafeHttpsUrl("https://russianhub.github.io/pangyi-ios/support.html"))
+        assertTrue(ExportUtils.isSafeHttpsUrl("https://github.com/russianhub/pangyi-android/releases/latest"))
+        assertFalse(ExportUtils.isSafeHttpsUrl("http://russianhub.github.io/pangyi-ios/"))
+        assertFalse(ExportUtils.isSafeHttpsUrl("javascript:alert(1)"))
+        assertFalse(ExportUtils.isSafeHttpsUrl("file:///etc/passwd"))
+        assertFalse(ExportUtils.isSafeHttpsUrl("intent://scan/#Intent;end"))
+        assertFalse(ExportUtils.isSafeHttpsUrl("https://user:pass@evil.example.com/path"))
+        assertFalse(ExportUtils.isSafeHttpsUrl("https://localhost/admin"))
+        assertFalse(ExportUtils.isSafeHttpsUrl("https://example.com/has space"))
+    }
+
+    @Test
+    fun makeCustomWebTool_rejectsDangerousTemplatesAtCreation() {
+        val bad = QuickLookupEngineStore.makeCustomWebTool("Bad", "javascript:alert({word})")
+        assertNull(bad.urlTemplate)
+        assertNull(bad.reverseUrlTemplate)
+        assertNull(bad.homeURL)
+        assertFalse(bad.isEnabled)
+        assertNull(QuickLookupEngineStore.resolveUrl(bad, "привет"))
+
+        val good = QuickLookupEngineStore.makeCustomWebTool("Wiktionary", "ru.wiktionary.org/wiki/{word}")
+        assertEquals("https://ru.wiktionary.org/wiki/{word}", good.urlTemplate)
+        assertTrue(good.isEnabled)
     }
 }
