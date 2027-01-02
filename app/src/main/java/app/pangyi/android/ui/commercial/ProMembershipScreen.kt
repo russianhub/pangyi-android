@@ -2,8 +2,6 @@ package app.pangyi.android.ui.commercial
 
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -69,6 +67,7 @@ import app.pangyi.android.core.AppPreferences
 import app.pangyi.android.core.AppPreferencesRepository
 import app.pangyi.android.core.AppThemePreference
 import app.pangyi.android.core.CloudAccountClient
+import app.pangyi.android.core.ExportUtils
 import app.pangyi.android.core.ProEntitlementHelper
 import app.pangyi.android.core.ProLegalLinks
 import app.pangyi.android.ui.components.pangyiConfirm
@@ -107,9 +106,7 @@ fun ProMembershipScreen(
     val isProActive = entitlement.isActive()
 
     fun openExternalUrl(url: String) {
-        runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        }
+        ExportUtils.openExternalHttpsUrl(context, url, ru = ru)
     }
 
     fun refreshEntitlement() {

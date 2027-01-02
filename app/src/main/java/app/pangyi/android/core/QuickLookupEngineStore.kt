@@ -291,24 +291,26 @@ object QuickLookupEngineStore {
         palette: QuickLookupPalette = QuickLookupPalette.OCEAN
     ): QuickLookupTool {
         val cleanTitle = title.trim().ifEmpty { "自定义词典" }
-        val cleanTpl = normalizedCustomUrlTemplate(urlTemplate) ?: urlTemplate.trim()
-        val home = runCatching {
-            val uri = URI(cleanTpl.replace("{word}", ""))
-            val scheme = uri.scheme?.lowercase()
-            if ((scheme == "http" || scheme == "https") && uri.userInfo == null && !uri.host.isNullOrBlank()) "$scheme://${uri.host}/" else null
-        }.getOrNull()
+        val cleanTpl = normalizedCustomUrlTemplate(urlTemplate)
+        val home = cleanTpl?.let { tpl ->
+            runCatching {
+                val uri = URI(tpl.replace("{word}", ""))
+                val scheme = uri.scheme?.lowercase()
+                if ((scheme == "http" || scheme == "https") && uri.userInfo == null && !uri.host.isNullOrBlank()) "$scheme://${uri.host}/" else null
+            }.getOrNull()
+        }
         return QuickLookupTool(
             id = "custom.${UUID.randomUUID().toString().lowercase()}",
             titleZh = cleanTitle,
             titleRu = cleanTitle,
-            subtitleZh = cleanTpl,
+            subtitleZh = cleanTpl.orEmpty(),
             badgeSymbol = cleanTitle.take(1).uppercase(),
             palette = palette,
             kind = QuickLookupToolKind.WEB,
             urlTemplate = cleanTpl,
             reverseUrlTemplate = cleanTpl,
             homeURL = home,
-            isEnabled = true,
+            isEnabled = cleanTpl != null,
             isBuiltIn = false
         )
     }

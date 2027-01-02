@@ -1,5 +1,6 @@
 package app.pangyi.android.core
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -7,8 +8,10 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
+import android.net.Uri
 import android.widget.Toast
 import java.io.File
+import java.net.URI
 
 /**
  * Android-native sharing, clipboard, Anki TSV / Markdown export, and native A4 PDF generator.
@@ -41,16 +44,66 @@ object ExportUtils {
         return cleaned.ifEmpty { "Pangyi_Exam" }.take(64)
     }
 
-    fun sharePlainText(context: Context, subject: String, content: String) {
+    fun isSafeHttpsUrl(raw: String): Boolean {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return false
+        val uri = runCatching { URI(trimmed) }.getOrNull() ?: return false
+        val scheme = uri.scheme?.lowercase() ?: return false
+        val host = uri.host ?: return false
+        if (scheme != "https") return false
+        if (uri.userInfo != null) return false
+        if (!host.contains('.') || host.startsWith('.') || host.endsWith('.')) return false
+        return true
+    }
+
+    fun openExternalHttpsUrl(context: Context, url: String, ru: Boolean = false): Boolean {
+        val trimmed = url.trim()
+        if (!isSafeHttpsUrl(trimmed)) {
+            Toast.makeText(
+                context,
+                if (ru) "Небезопасный или неверный HTTPS-адрес" else "无效或不安全的外部网址（仅支持 HTTPS）",
+                Toast.LENGTH_SHORT
+            ).show()
+            return false
+        }
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(trimmed)).apply {
+            if (context !is Activity) {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        }
+        val opened = runCatching { context.startActivity(intent) }.isSuccess
+        if (!opened) {
+            Toast.makeText(
+                context,
+                if (ru) "Не удалось открыть ссылку — проверьте браузер" else "未检测到可用浏览器，无法打开外部网址",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        return opened
+    }
+
+    fun sharePlainText(context: Context, subject: String, content: String, ru: Boolean = false): Boolean {
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_SUBJECT, subject)
             putExtra(Intent.EXTRA_TEXT, content)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching {
-            context.startActivity(Intent.createChooser(intent, subject))
+        val chooser = Intent.createChooser(intent, subject).apply {
+            if (context !is Activity) {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
         }
+        val launched = runCatching {
+            context.startActivity(chooser)
+        }.isSuccess
+        if (!launched) {
+            Toast.makeText(
+                context,
+                if (ru) "Нет доступного приложения для отправки" else "未找到可用的分享应用",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        return launched
     }
 
     const val FREE_EXPORT_LIMIT = 20
