@@ -349,7 +349,7 @@ fun AccountAndRankingScreen(
                             }
                         ) {
                             Text(
-                                text = if (prefs.isCloudLoggedIn) "资料" else "登录",
+                                text = if (prefs.isCloudLoggedIn) (if (ru) "Профиль" else "资料") else (if (ru) "Войти" else "登录"),
                                 color = Color.White,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
@@ -375,15 +375,23 @@ fun AccountAndRankingScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "今日专注 ${StudyArenaFallbackBuilder.formatDuration(prefs.effectiveTodayFocusSeconds)}",
+                                text = if (ru) {
+                                    "Сегодня ${StudyArenaFallbackBuilder.formatDuration(prefs.effectiveTodayFocusSeconds, ru = true)}"
+                                } else {
+                                    "今日专注 ${StudyArenaFallbackBuilder.formatDuration(prefs.effectiveTodayFocusSeconds)}"
+                                },
                                 color = Color.White.copy(alpha = 0.85f),
                                 fontSize = 12.sp
                             )
                             Text(
                                 text = if (nextSt != null) {
-                                    "距 ${nextSt.emoji}${nextSt.nameZh.substringBefore(" ·")} 还差 ${myStation.minutesToNext(prefs.focusTotalSeconds)} 分钟"
+                                    if (ru) {
+                                        "До ${nextSt.emoji}${nextSt.nameRu}: ${myStation.minutesToNext(prefs.focusTotalSeconds)} мин"
+                                    } else {
+                                        "距 ${nextSt.emoji}${nextSt.nameZh.substringBefore(" ·")} 还差 ${myStation.minutesToNext(prefs.focusTotalSeconds)} 分钟"
+                                    }
                                 } else {
-                                    "已抵达终点站 🌌"
+                                    if (ru) "Конечная станция 🌌" else "已抵达终点站 🌌"
                                 },
                                 color = Color.White.copy(alpha = 0.85f),
                                 fontSize = 12.sp
@@ -407,7 +415,7 @@ fun AccountAndRankingScreen(
                     ) {
                         if (!prefs.isCloudLoggedIn) {
                             Text(
-                                text = "旁译双端统一账号（iOS / Android 互通）",
+                                text = if (ru) "Единый аккаунт Pangyi (iOS / Android)" else "旁译双端统一账号（iOS / Android 互通）",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -415,18 +423,18 @@ fun AccountAndRankingScreen(
                                 FilterChip(
                                     selected = !isRegisterMode,
                                     onClick = { isRegisterMode = false; authHint = null },
-                                    label = { Text("账号登录") }
+                                    label = { Text(if (ru) "Вход" else "账号登录") }
                                 )
                                 FilterChip(
                                     selected = isRegisterMode,
                                     onClick = { isRegisterMode = true; authHint = null },
-                                    label = { Text("注册新账号") }
+                                    label = { Text(if (ru) "Регистрация" else "注册新账号") }
                                 )
                             }
                             OutlinedTextField(
                                 value = username,
                                 onValueChange = { username = it },
-                                label = { Text("用户名（3-32位字母/数字/下划线）") },
+                                label = { Text(if (ru) "Логин (3–32 латиница/цифры/_)" else "用户名（3-32位字母/数字/下划线）") },
                                 leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
@@ -434,7 +442,7 @@ fun AccountAndRankingScreen(
                             OutlinedTextField(
                                 value = password,
                                 onValueChange = { password = it },
-                                label = { Text("密码（至少6位）") },
+                                label = { Text(if (ru) "Пароль (от 6 символов)" else "密码（至少6位）") },
                                 leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
                                 visualTransformation = PasswordVisualTransformation(),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -445,7 +453,7 @@ fun AccountAndRankingScreen(
                                 OutlinedTextField(
                                     value = displayName,
                                     onValueChange = { displayName = it },
-                                    label = { Text("排行榜昵称（选填）") },
+                                    label = { Text(if (ru) "Имя в рейтинге (необяз.)" else "排行榜昵称（选填）") },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -545,7 +553,7 @@ fun AccountAndRankingScreen(
 
                         // Study goal chips
                         Text(
-                            text = "学习目标",
+                            text = if (ru) "Цель обучения" else "学习目标",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -577,7 +585,7 @@ fun AccountAndRankingScreen(
 
                         // 8 Russian Mottos (exact iOS PangyiRussianMottos)
                         Text(
-                            text = "俄语学习座右铭",
+                            text = if (ru) "Девиз на русском" else "俄语学习座右铭",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -724,15 +732,23 @@ fun AccountAndRankingScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "双端云同步（iOS ↔ Android · 协议 v2）",
+                                    text = if (ru) "Облачная синхронизация (iOS ↔ Android · v2)" else "双端云同步（iOS ↔ Android · 协议 v2）",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
                                     text = if (prefs.cloudLastSyncAt.isNotBlank()) {
-                                        "上次同步：${prefs.cloudLastSyncAt.take(19).replace('T', ' ')} · rev #${prefs.cloudSyncRevision}"
+                                        if (ru) {
+                                            "Последняя: ${prefs.cloudLastSyncAt.take(19).replace('T', ' ')} · rev #${prefs.cloudSyncRevision}"
+                                        } else {
+                                            "上次同步：${prefs.cloudLastSyncAt.take(19).replace('T', ' ')} · rev #${prefs.cloudSyncRevision}"
+                                        }
                                     } else {
-                                        "支持生词本、复习进度、词书、错题成绩、阅读笔记与打卡跨端互通"
+                                        if (ru) {
+                                            "Словарь, повторение, книги, тесты, заметки и календарь между устройствами"
+                                        } else {
+                                            "支持生词本、复习进度、词书、错题成绩、阅读笔记与打卡跨端互通"
+                                        }
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -745,9 +761,11 @@ fun AccountAndRankingScreen(
                                     scope.launch {
                                         prefsRepo.updateCloudSyncAuthorized(granted)
                                         syncStatusText = if (granted) {
-                                            "已授权跨端云同步，点击下方按钮立即执行双向同步。"
+                                            if (ru) "Синхронизация разрешена. Нажмите кнопку ниже для обмена данными."
+                                            else "已授权跨端云同步，点击下方按钮立即执行双向同步。"
                                         } else {
-                                            "已暂停云同步，数据仅保存在本机。"
+                                            if (ru) "Синхронизация приостановлена; данные хранятся только на устройстве."
+                                            else "已暂停云同步，数据仅保存在本机。"
                                         }
                                     }
                                 }
@@ -756,7 +774,11 @@ fun AccountAndRankingScreen(
 
                         if (switchedAccount) {
                             Text(
-                                text = "检测到切换了云账号：建议先「仅拉取合并」拉取当前账号的云端数据，避免旧账号本地记录覆盖新账号。",
+                                text = if (ru) {
+                                    "Обнаружена смена аккаунта: сначала нажмите «Только скачать», чтобы локальные записи прошлого аккаунта не перезаписали новый."
+                                } else {
+                                    "检测到切换了云账号：建议先「仅拉取合并」拉取当前账号的云端数据，避免旧账号本地记录覆盖新账号。"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error
                             )
@@ -767,7 +789,7 @@ fun AccountAndRankingScreen(
                                 onClick = {
                                     scope.launch {
                                         syncBusy = true
-                                        syncStatusText = "正在拉取云端快照并执行 v2 增量合并…"
+                                        syncStatusText = if (ru) "Загрузка снимка и объединение v2…" else "正在拉取云端快照并执行 v2 增量合并…"
                                         val token = prefs.cloudAuthToken
                                         var workingPrefs = prefs
                                         var baseRev = prefs.cloudSyncRevision
@@ -859,9 +881,13 @@ fun AccountAndRankingScreen(
                                                 displayName = prefs.cloudDisplayName.ifBlank { prefs.cloudUsername }
                                             )
                                             haptic.pangyiConfirm(prefs.hapticsEnabled)
-                                            syncStatusText = "双向同步成功（rev #${pushed.revision}，已与 iOS 端互通）"
+                                            syncStatusText = if (ru) {
+                                                "Синхронизировано (rev #${pushed.revision}, iOS ↔ Android)"
+                                            } else {
+                                                "双向同步成功（rev #${pushed.revision}，已与 iOS 端互通）"
+                                            }
                                         }.onFailure { pushErr ->
-                                            syncStatusText = "同步未完成：${pushErr.message}"
+                                            syncStatusText = if (ru) "Ошибка синхронизации: ${pushErr.message}" else "同步未完成：${pushErr.message}"
                                         }
                                         syncBusy = false
                                     }
@@ -870,7 +896,13 @@ fun AccountAndRankingScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
-                                Text(if (syncBusy) "同步中…" else "一键智能双向同步（iOS ↔ Android）")
+                                Text(
+                                    if (syncBusy) {
+                                        if (ru) "Синхронизация…" else "同步中…"
+                                    } else {
+                                        if (ru) "Двусторонняя синхронизация (iOS ↔ Android)" else "一键智能双向同步（iOS ↔ Android）"
+                                    }
+                                )
                             }
 
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -881,7 +913,7 @@ fun AccountAndRankingScreen(
                                             val res = cloudClient.pullSyncSnapshot(prefs.cloudAuthToken)
                                             res.onSuccess { pulled ->
                                                 if (!pulled.found || pulled.payloadJson.isNullOrBlank()) {
-                                                    syncStatusText = "云端暂无该账号的同步快照。"
+                                                    syncStatusText = if (ru) "В облаке пока нет снимка для этого аккаунта." else "云端暂无该账号的同步快照。"
                                                 } else {
                                                     val merged = prefsRepo.mergeCloudSnapshotJson(
                                                         rawJson = pulled.payloadJson,
@@ -891,13 +923,17 @@ fun AccountAndRankingScreen(
                                                     )
                                                     merged.onSuccess { out ->
                                                         haptic.pangyiConfirm(prefs.hapticsEnabled)
-                                                        syncStatusText = "拉取合并完成（${out.detectedFormat}）：+${out.addedVocabCount} 生词，+${out.addedCheckInDays} 打卡日，删除同步 ${out.deletedVocabCount} 条"
+                                                        syncStatusText = if (ru) {
+                                                            "Объединено (${out.detectedFormat}): +${out.addedVocabCount} слов, +${out.addedCheckInDays} дн., удалено ${out.deletedVocabCount}"
+                                                        } else {
+                                                            "拉取合并完成（${out.detectedFormat}）：+${out.addedVocabCount} 生词，+${out.addedCheckInDays} 打卡日，删除同步 ${out.deletedVocabCount} 条"
+                                                        }
                                                     }.onFailure { e ->
-                                                        syncStatusText = "快照解析失败：${e.message}"
+                                                        syncStatusText = if (ru) "Ошибка разбора снимка: ${e.message}" else "快照解析失败：${e.message}"
                                                     }
                                                 }
                                             }.onFailure { e ->
-                                                syncStatusText = "拉取失败：${e.message}"
+                                                syncStatusText = if (ru) "Ошибка загрузки: ${e.message}" else "拉取失败：${e.message}"
                                             }
                                             syncBusy = false
                                         }
@@ -906,7 +942,7 @@ fun AccountAndRankingScreen(
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
-                                    Text("仅拉取合并")
+                                    Text(if (ru) "Только скачать" else "仅拉取合并")
                                 }
                                 OutlinedButton(
                                     onClick = {
@@ -926,9 +962,9 @@ fun AccountAndRankingScreen(
                                                     userId = prefs.cloudUserId.ifBlank { prefs.cloudUsername }
                                                 )
                                                 haptic.pangyiConfirm(prefs.hapticsEnabled)
-                                                syncStatusText = "上传成功（rev #${pushed.revision}）"
+                                                syncStatusText = if (ru) "Загружено в облако (rev #${pushed.revision})" else "上传成功（rev #${pushed.revision}）"
                                             }.onFailure { e ->
-                                                syncStatusText = "上传失败：${e.message}"
+                                                syncStatusText = if (ru) "Ошибка загрузки: ${e.message}" else "上传失败：${e.message}"
                                             }
                                             syncBusy = false
                                         }
@@ -937,12 +973,12 @@ fun AccountAndRankingScreen(
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
-                                    Text("仅上传备份")
+                                    Text(if (ru) "Только загрузить" else "仅上传备份")
                                 }
                             }
                         } else {
                             Text(
-                                text = "打开右上角开关以明确授权将本机学习记录加密同步到旁译云端。",
+                                text = if (ru) "Включите переключатель выше, чтобы разрешить облачную синхронизацию." else "打开右上角开关以明确授权将本机学习记录加密同步到旁译云端。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1015,7 +1051,11 @@ fun AccountAndRankingScreen(
                         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
                     ) {
                         Text(
-                            text = "🚂 当前为西伯利亚伴学模式（云端同步就绪后自动切换全服实时榜单）",
+                            text = if (ru) {
+                                "🚂 Офлайн-режим Транссиба (онлайн-рейтинг откроется после синхронизации)"
+                            } else {
+                                "🚂 当前为西伯利亚伴学模式（云端同步就绪后自动切换全服实时榜单）"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
@@ -1030,7 +1070,11 @@ fun AccountAndRankingScreen(
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
                     ) {
                         Text(
-                            text = "🔥 再专注 ${StudyArenaFallbackBuilder.formatDuration(currentBoard.nextTargetGapSeconds)} 即可超越 ${currentBoard.nextTargetName}",
+                            text = if (ru) {
+                                "🔥 Ещё ${StudyArenaFallbackBuilder.formatDuration(currentBoard.nextTargetGapSeconds, ru = true)}, чтобы обогнать ${currentBoard.nextTargetName}"
+                            } else {
+                                "🔥 再专注 ${StudyArenaFallbackBuilder.formatDuration(currentBoard.nextTargetGapSeconds)} 即可超越 ${currentBoard.nextTargetName}"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -1077,7 +1121,7 @@ fun AccountAndRankingScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = StudyArenaFallbackBuilder.formatDuration(item.focusSeconds),
+                                        text = StudyArenaFallbackBuilder.formatDuration(item.focusSeconds, ru = ru),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.SemiBold
@@ -1092,6 +1136,7 @@ fun AccountAndRankingScreen(
                     ArenaLearnerRowCard(
                         entry = entry,
                         isSelfPro = prefs.isProActive,
+                        ru = ru,
                         border = cardBorder,
                         cheered = entry.cheeredByMeToday || entry.userId in cheeredIds,
                         onCheer = {
@@ -1099,7 +1144,7 @@ fun AccountAndRankingScreen(
                             cheeredIds = cheeredIds + entry.userId
                             Toast.makeText(
                                 context,
-                                StudyCheerType.TEA.toastZh(entry.displayName),
+                                if (ru) "🍵 Вы угостили чаем ${entry.displayName}!" else StudyCheerType.TEA.toastZh(entry.displayName),
                                 Toast.LENGTH_SHORT
                             ).show()
                             if (prefs.isCloudLoggedIn && !currentBoard.isOfflineFallback) {
@@ -1123,6 +1168,7 @@ fun AccountAndRankingScreen(
 private fun ArenaLearnerRowCard(
     entry: ArenaLeaderboardEntry,
     isSelfPro: Boolean = false,
+    ru: Boolean = false,
     border: Color,
     cheered: Boolean,
     onCheer: () -> Unit
@@ -1211,7 +1257,11 @@ private fun ArenaLearnerRowCard(
                     }
                 }
                 Text(
-                    text = "${station.emoji} ${station.nameZh.substringBefore(" ·")} · ${StudyArenaFallbackBuilder.formatDuration(entry.focusSeconds)}",
+                    text = if (ru) {
+                        "${station.emoji} ${station.nameRu} · ${StudyArenaFallbackBuilder.formatDuration(entry.focusSeconds, ru = true)}"
+                    } else {
+                        "${station.emoji} ${station.nameZh.substringBefore(" ·")} · ${StudyArenaFallbackBuilder.formatDuration(entry.focusSeconds)}"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1225,7 +1275,7 @@ private fun ArenaLearnerRowCard(
                     modifier = Modifier.clickable(enabled = !cheered, onClick = onCheer)
                 ) {
                     Text(
-                        text = if (cheered) "🍵 ${entry.cheersReceived}" else "🍵 递红茶",
+                        text = if (cheered) "🍵 ${entry.cheersReceived}" else if (ru) "🍵 Чай" else "🍵 递红茶",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = if (cheered) MaterialTheme.colorScheme.onSurfaceVariant

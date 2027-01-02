@@ -199,7 +199,7 @@ fun ExamsScreen(
                         idx = 0
                         picked = null
                     },
-                    label = { Text("错题本 (${wrongIds.size})") }
+                    label = { Text(if (ru) "Ошибки (${wrongIds.size})" else "错题本 (${wrongIds.size})") }
                 )
             }
 
@@ -215,7 +215,7 @@ fun ExamsScreen(
                         if (timedMode) elapsedSec = 0
                     },
                     leadingIcon = { Icon(Icons.Rounded.Timer, contentDescription = null) },
-                    label = { Text(if (timedMode) "考场计时 $formattedTime" else "考场计时") }
+                    label = { Text(if (timedMode) (if (ru) "Таймер $formattedTime" else "考场计时 $formattedTime") else (if (ru) "Таймер" else "考场计时")) }
                 )
                 FilterChip(
                     selected = shuffleSeed > 0,
@@ -226,7 +226,7 @@ fun ExamsScreen(
                         picked = null
                     },
                     leadingIcon = { Icon(Icons.Rounded.Shuffle, contentDescription = null) },
-                    label = { Text(if (shuffleSeed > 0) "随机乱序：开" else "顺序刷题") }
+                    label = { Text(if (shuffleSeed > 0) (if (ru) "Вперемешку: вкл" else "随机乱序：开") else (if (ru) "По порядку" else "顺序刷题")) }
                 )
                 FilterChip(
                     selected = !showStress,
@@ -234,7 +234,7 @@ fun ExamsScreen(
                         haptic.pangyiTap(prefs.hapticsEnabled)
                         showStress = !showStress
                     },
-                    label = { Text(if (showStress) "红标重音" else "考场无重音") }
+                    label = { Text(if (showStress) (if (ru) "С ударениями" else "红标重音") else (if (ru) "Без ударений" else "考场无重音")) }
                 )
             }
 
@@ -251,10 +251,15 @@ fun ExamsScreen(
                                 appendLine("- 解析：${q.explanationZh}\n")
                             }
                         }
-                        ExportUtils.sharePlainText(context, "旁译俄语错题复盘", md)
+                        ExportUtils.sharePlainText(
+                            context,
+                            if (ru) "Разбор ошибок Pangyi" else "旁译俄语错题复盘",
+                            md,
+                            ru = ru
+                        )
                     }) {
                         Icon(Icons.Rounded.Share, contentDescription = null)
-                        Text(" 导出错题本")
+                        Text(if (ru) " Экспорт ошибок" else " 导出错题本")
                     }
 
                     OutlinedButton(onClick = {
@@ -262,7 +267,7 @@ fun ExamsScreen(
                         scope.launch { prefsRepo.clearExamWrong() }
                     }) {
                         Icon(Icons.Rounded.DeleteOutline, contentDescription = null)
-                        Text(" 清空错题")
+                        Text(if (ru) " Очистить" else " 清空错题")
                     }
                 }
             }
@@ -270,7 +275,11 @@ fun ExamsScreen(
             if (activePool.isEmpty()) {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = if (wrongOnlyMode) "当前持久化错题本为空，太棒了！" else "暂无题目",
+                        text = if (wrongOnlyMode) {
+                            if (ru) "Список ошибок пуст — отличная работа!" else "当前持久化错题本为空，太棒了！"
+                        } else {
+                            if (ru) "Нет доступных заданий" else "暂无题目"
+                        },
                         modifier = Modifier.padding(18.dp)
                     )
                 }
@@ -287,14 +296,14 @@ fun ExamsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "第 ${safeIdx + 1} / ${activePool.size} 题 · ${q.paperLabelZh}",
+                    text = if (ru) "Вопрос ${safeIdx + 1} / ${activePool.size} · ${q.paperLabelZh}" else "第 ${safeIdx + 1} / ${activePool.size} 题 · ${q.paperLabelZh}",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
                 )
                 if (sessionAnswered > 0) {
                     Text(
-                        text = "正确率 $accuracy% · 连胜 $streak",
+                        text = if (ru) "Точность $accuracy% · Серия $streak" else "正确率 $accuracy% · 连胜 $streak",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.secondary
                     )
@@ -374,7 +383,7 @@ fun ExamsScreen(
                         idx = if (safeIdx > 0) safeIdx - 1 else activePool.lastIndex
                     },
                     modifier = Modifier.weight(1f)
-                ) { Text("上一题") }
+                ) { Text(if (ru) "Назад" else "上一题") }
                 Button(
                     onClick = {
                         haptic.pangyiTap(prefs.hapticsEnabled)
@@ -382,7 +391,7 @@ fun ExamsScreen(
                         idx = (safeIdx + 1) % activePool.size
                     },
                     modifier = Modifier.weight(1.4f)
-                ) { Text("下一题") }
+                ) { Text(if (ru) "Далее" else "下一题") }
             }
 
             Spacer(Modifier.height(16.dp))

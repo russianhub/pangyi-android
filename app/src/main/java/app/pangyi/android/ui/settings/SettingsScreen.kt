@@ -530,10 +530,26 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(if (ru) "Оффлайн-словари" else "离线词库状态", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("俄汉 SQLite 词库：${if (lexiconStatus.ruZhReady) "${lexiconStatus.ruZhEntryCount} 词（已预置）" else "使用核心兜底词库"}")
-                    Text("汉俄 SQLite 词库：${if (lexiconStatus.zhRuReady) "${lexiconStatus.zhRuEntryCount} 词（已预置）" else "使用核心兜底词库"}")
                     Text(
-                        "核心内置兜底词库：${lexiconStatus.coreFallbackCount} 词 · 12 份全科学习语料已就绪",
+                        if (ru) {
+                            "Русско-китайский SQLite: ${if (lexiconStatus.ruZhReady) "${lexiconStatus.ruZhEntryCount} слов (встроен)" else "базовый резерв"}"
+                        } else {
+                            "俄汉 SQLite 词库：${if (lexiconStatus.ruZhReady) "${lexiconStatus.ruZhEntryCount} 词（已预置）" else "使用核心兜底词库"}"
+                        }
+                    )
+                    Text(
+                        if (ru) {
+                            "Китайско-русский SQLite: ${if (lexiconStatus.zhRuReady) "${lexiconStatus.zhRuEntryCount} слов (встроен)" else "базовый резерв"}"
+                        } else {
+                            "汉俄 SQLite 词库：${if (lexiconStatus.zhRuReady) "${lexiconStatus.zhRuEntryCount} 词（已预置）" else "使用核心兜底词库"}"
+                        }
+                    )
+                    Text(
+                        if (ru) {
+                            "Базовый резервный словарь: ${lexiconStatus.coreFallbackCount} слов · 12 учебных пакетов готовы"
+                        } else {
+                            "核心内置兜底词库：${lexiconStatus.coreFallbackCount} 词 · 12 份全科学习语料已就绪"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -596,7 +612,7 @@ fun SettingsScreen(
                         }
                     )
                     StressedRussianText(
-                        text = "效果预览：университе́т · здра́вствуйте · хорошо́",
+                        text = if (ru) "Пример: университе́т · здра́вствуйте · хорошо́" else "效果预览：университе́т · здра́вствуйте · хорошо́",
                         prefs = prefs,
                         style = MaterialTheme.typography.bodyMedium
                     )
@@ -618,7 +634,10 @@ fun SettingsScreen(
                         }
                     )
 
-                    Text("默认朗读语速：${"%.2f".format(prefs.speechRate)}×", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (ru) "Скорость озвучки: ${"%.2f".format(prefs.speechRate)}×" else "默认朗读语速：${"%.2f".format(prefs.speechRate)}×",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                     Slider(
                         value = prefs.speechRate.toFloat(),
                         onValueChange = { v -> scope.launch { prefsRepo.updateSpeechRate(v.toDouble()) } },

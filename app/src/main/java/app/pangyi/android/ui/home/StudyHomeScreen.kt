@@ -229,7 +229,7 @@ fun StudyHomeScreen(
                         }
                     ) {
                         Text(
-                            text = "${currentStation.emoji} ${if (prefs.isCloudLoggedIn) prefs.cloudDisplayName.ifBlank { prefs.cloudUsername } else "登录"}",
+                            text = "${currentStation.emoji} ${if (prefs.isCloudLoggedIn) prefs.cloudDisplayName.ifBlank { prefs.cloudUsername } else if (ru) "Войти" else "登录"}",
                             color = Color.White,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -292,7 +292,7 @@ fun StudyHomeScreen(
                             }
                         ) {
                             Text(
-                                text = if (query.isNotBlank()) "查词" else "RU ⇄ ZH",
+                                text = if (query.isNotBlank()) (if (ru) "Поиск" else "查词") else "RU ⇄ ZH",
                                 color = if (query.isNotBlank()) Color.White else MaterialTheme.colorScheme.primary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
@@ -309,7 +309,7 @@ fun StudyHomeScreen(
                 ) {
                     HeroShortcutItem(
                         icon = Icons.Rounded.Translate,
-                        label = "翻译",
+                        label = if (ru) "Перевод" else "翻译",
                         onClick = {
                             haptic.pangyiTap(prefs.hapticsEnabled)
                             onOpenTranslate()
@@ -317,7 +317,7 @@ fun StudyHomeScreen(
                     )
                     HeroShortcutItem(
                         icon = Icons.Rounded.Headphones,
-                        label = "听读",
+                        label = if (ru) "Аудио" else "听读",
                         onClick = {
                             haptic.pangyiTap(prefs.hapticsEnabled)
                             onOpenListening()
@@ -325,7 +325,7 @@ fun StudyHomeScreen(
                     )
                     HeroShortcutItem(
                         icon = Icons.Rounded.MenuBook,
-                        label = "阅读",
+                        label = if (ru) "Чтение" else "阅读",
                         onClick = {
                             haptic.pangyiTap(prefs.hapticsEnabled)
                             onOpenReading()
@@ -333,7 +333,7 @@ fun StudyHomeScreen(
                     )
                     HeroShortcutItem(
                         icon = Icons.Rounded.GridView,
-                        label = "全部功能",
+                        label = if (ru) "Модули" else "全部功能",
                         onClick = {
                             haptic.pangyiTap(prefs.hapticsEnabled)
                             onOpenLearnTab()
@@ -392,13 +392,17 @@ fun StudyHomeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (inlineResults.isEmpty()) "未找到与「${query.trim()}」匹配的词条" else "即时离线结果（${inlineResults.size} 条）",
+                        text = if (inlineResults.isEmpty()) {
+                            if (ru) "Не найдено: «${query.trim()}»" else "未找到与「${query.trim()}」匹配的词条"
+                        } else {
+                            if (ru) "Офлайн-результаты (${inlineResults.size})" else "即时离线结果（${inlineResults.size} 条）"
+                        },
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "进入完整词典 ›",
+                        text = if (ru) "Полный словарь ›" else "进入完整词典 ›",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.clickable {
@@ -465,7 +469,7 @@ fun StudyHomeScreen(
                             }) {
                                 Icon(
                                     imageVector = Icons.Rounded.VolumeUp,
-                                    contentDescription = "朗读",
+                                    contentDescription = if (ru) "Озвучить" else "朗读",
                                     tint = MaterialTheme.colorScheme.primary
                                 )
                             }
@@ -523,7 +527,7 @@ fun StudyHomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = "今日一词 · 离线精讲",
+                                text = if (ru) "Слово дня · Офлайн-разбор" else "今日一词 · 离线精讲",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
@@ -575,7 +579,7 @@ fun StudyHomeScreen(
                             ) {
                                 Icon(
                                     imageVector = if (isDailySaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                                    contentDescription = "收藏生词",
+                                    contentDescription = if (ru) "В избранное" else "收藏生词",
                                     tint = if (isDailySaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -589,7 +593,7 @@ fun StudyHomeScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Refresh,
-                                    contentDescription = "换一词",
+                                    contentDescription = if (ru) "Другое слово" else "换一词",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(19.dp)
                                 )
@@ -630,7 +634,7 @@ fun StudyHomeScreen(
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Rounded.VolumeUp,
-                                    contentDescription = "朗读",
+                                    contentDescription = if (ru) "Озвучить" else "朗读",
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(22.dp)
                                 )
@@ -706,13 +710,17 @@ fun StudyHomeScreen(
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "西伯利亚自习风云榜",
+                                text = if (ru) "Транссиб · Рейтинг учёбы" else "西伯利亚自习风云榜",
                                 color = Color.White,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "${currentStation.nameZh} · 今日专注 ${StudyArenaFallbackBuilder.formatDuration(prefs.effectiveTodayFocusSeconds)}",
+                                text = if (ru) {
+                                    "${currentStation.nameRu} · Сегодня ${StudyArenaFallbackBuilder.formatDuration(prefs.effectiveTodayFocusSeconds, ru = true)}"
+                                } else {
+                                    "${currentStation.nameZh} · 今日专注 ${StudyArenaFallbackBuilder.formatDuration(prefs.effectiveTodayFocusSeconds)}"
+                                },
                                 color = Color.White.copy(alpha = 0.82f),
                                 style = MaterialTheme.typography.bodySmall
                             )
@@ -728,7 +736,7 @@ fun StudyHomeScreen(
 
             // MARK: - Core Learning Entries (Clean White iOS Grouped Cards)
             Text(
-                text = "核心学习",
+                text = if (ru) "Основные разделы" else "核心学习",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -740,8 +748,8 @@ fun StudyHomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 HomeModuleCard(
-                    title = "俄语 33 字母",
-                    subtitle = "印刷/手写对照 · 描红",
+                    title = if (ru) "Алфавит (33)" else "俄语 33 字母",
+                    subtitle = if (ru) "Печатный/пропись · прописи" else "印刷/手写对照 · 描红",
                     icon = Icons.Rounded.Spellcheck,
                     tint = Color(0xFF2459E0),
                     border = cardBorder,
@@ -752,8 +760,8 @@ fun StudyHomeScreen(
                     }
                 )
                 HomeModuleCard(
-                    title = "艾宾浩斯复习",
-                    subtitle = "待复习 ${stats.dueTodayCount} 词 · 连续 ${stats.streakDays} 天",
+                    title = if (ru) "Повторение SRS" else "艾宾浩斯复习",
+                    subtitle = if (ru) "К повтору: ${stats.dueTodayCount} · Серия ${stats.streakDays} дн." else "待复习 ${stats.dueTodayCount} 词 · 连续 ${stats.streakDays} 天",
                     icon = Icons.Rounded.AutoStories,
                     tint = MaterialTheme.colorScheme.primary,
                     border = cardBorder,
@@ -770,8 +778,8 @@ fun StudyHomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 HomeModuleCard(
-                    title = "四模式背词书",
-                    subtitle = "${offlineRepo.wordBooks.books.size} 套词书 · 随身听/拼写",
+                    title = if (ru) "Словари (4 режима)" else "四模式背词书",
+                    subtitle = if (ru) "${offlineRepo.wordBooks.books.size} наборов · Аудио / Диктант" else "${offlineRepo.wordBooks.books.size} 套词书 · 随身听/拼写",
                     icon = Icons.Rounded.MenuBook,
                     tint = Color(0xFF0594A3),
                     border = cardBorder,
@@ -782,8 +790,8 @@ fun StudyHomeScreen(
                     }
                 )
                 HomeModuleCard(
-                    title = "高考 / 专四真题",
-                    subtitle = "${offlineRepo.exams.questions.size} 道真题 · 错题本",
+                    title = if (ru) "Экзамены / ТРКИ" else "高考 / 专四真题",
+                    subtitle = if (ru) "${offlineRepo.exams.questions.size} заданий · Ошибки" else "${offlineRepo.exams.questions.size} 道真题 · 错题本",
                     icon = Icons.Rounded.GridView,
                     tint = Color(0xFF7D47DB),
                     border = cardBorder,

@@ -126,7 +126,7 @@ fun ReadingScreen(
                             else -> onBack()
                         }
                     }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = if (ru) "Назад" else "返回")
                     }
                 }
             )
@@ -150,9 +150,9 @@ fun ReadingScreen(
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        FilterChip(selected = blindListen, onClick = { blindListen = !blindListen }, label = { Text("盲听隐藏俄文") })
-                        FilterChip(selected = showStress, onClick = { showStress = !showStress }, label = { Text(if (showStress) "红标重音：开" else "原汁无重音") })
-                        FilterChip(selected = showChinese, onClick = { showChinese = !showChinese }, label = { Text("显示中文译文") })
+                        FilterChip(selected = blindListen, onClick = { blindListen = !blindListen }, label = { Text(if (ru) "Скрыть текст" else "盲听隐藏俄文") })
+                        FilterChip(selected = showStress, onClick = { showStress = !showStress }, label = { Text(if (showStress) (if (ru) "Ударения: вкл" else "红标重音：开") else (if (ru) "Без ударений" else "原汁无重音")) })
+                        FilterChip(selected = showChinese, onClick = { showChinese = !showChinese }, label = { Text(if (ru) "Перевод" else "显示中文译文") })
                     }
                     Text(
                         text = if (ru) "Нажмите на любое русское слово для мгновенного перевода" else "轻点文中任意俄语单词即可离线查词、听读并一键收藏",
@@ -182,7 +182,10 @@ fun ReadingScreen(
                                             style = MaterialTheme.typography.titleMedium
                                         )
                                     } else {
-                                        Text("🎧 盲听模式中（点击下方朗读听句子）", color = MaterialTheme.colorScheme.primary)
+                                        Text(
+                                            if (ru) "🎧 Режим аудирования (нажмите озвучку ниже)" else "🎧 盲听模式中（点击下方朗读听句子）",
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
                                     }
                                     if (showChinese) {
                                         Text(s.zhText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -196,7 +199,7 @@ fun ReadingScreen(
                         }
 
                         if (art.questions.isNotEmpty()) {
-                            item { Text("阅读理解自测", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+                            item { Text(if (ru) "Проверка понимания" else "阅读理解自测", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
                             items(art.questions, key = { it.id }) { q ->
                                 val picked = answers[q.id]
                                 Surface(
@@ -244,9 +247,9 @@ fun ReadingScreen(
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        FilterChip(selected = blindListen, onClick = { blindListen = !blindListen }, label = { Text("盲听模式") })
-                        FilterChip(selected = showStress, onClick = { showStress = !showStress }, label = { Text(if (showStress) "红标重音：开" else "原汁无重音") })
-                        FilterChip(selected = showChinese, onClick = { showChinese = !showChinese }, label = { Text("显示译文") })
+                        FilterChip(selected = blindListen, onClick = { blindListen = !blindListen }, label = { Text(if (ru) "Аудирование" else "盲听模式") })
+                        FilterChip(selected = showStress, onClick = { showStress = !showStress }, label = { Text(if (showStress) (if (ru) "Ударения: вкл" else "红标重音：开") else (if (ru) "Без ударений" else "原汁无重音")) })
+                        FilterChip(selected = showChinese, onClick = { showChinese = !showChinese }, label = { Text(if (ru) "Перевод" else "显示译文") })
                     }
                     Text(
                         text = if (ru) "Нажмите на любое русское слово для мгновенного перевода" else "轻点新闻中任意俄语单词即可离线查词并一键收藏",
@@ -275,7 +278,7 @@ fun ReadingScreen(
                                             style = MaterialTheme.typography.titleMedium
                                         )
                                     } else {
-                                        Text("🎧 盲听模式中", color = MaterialTheme.colorScheme.primary)
+                                        Text(if (ru) "🎧 Режим аудирования" else "🎧 盲听模式中", color = MaterialTheme.colorScheme.primary)
                                     }
                                     if (showChinese) {
                                         Text(s.zhText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -293,8 +296,8 @@ fun ReadingScreen(
 
                 else -> {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text("分级精读 (${dataset.articles.size})") })
-                        FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text("俄语时事 (${dataset.newsItems.size})") })
+                        FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text(if (ru) "Тексты (${dataset.articles.size})" else "分级精读 (${dataset.articles.size})") })
+                        FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text(if (ru) "Новости (${dataset.newsItems.size})" else "俄语时事 (${dataset.newsItems.size})") })
                     }
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (tab == 0) {
@@ -308,7 +311,11 @@ fun ReadingScreen(
                                     border = BorderStroke(1.dp, cardBorder)
                                 ) {
                                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text("${art.level} · ${art.topicZh} · 约 ${art.estimatedMinutes} 分钟", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                        Text(
+                                            if (ru) "${art.level} · ~${art.estimatedMinutes} мин" else "${art.level} · ${art.topicZh} · 约 ${art.estimatedMinutes} 分钟",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
                                         Text(art.titleZh, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                         Text(art.titleRu, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Spacer(Modifier.height(4.dp))
