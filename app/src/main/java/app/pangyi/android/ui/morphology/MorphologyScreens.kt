@@ -45,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,6 +58,8 @@ import androidx.compose.ui.unit.dp
 import app.pangyi.android.core.AppPreferences
 import app.pangyi.android.core.ExportUtils
 import app.pangyi.android.core.MorphologyDataset
+import app.pangyi.android.core.MorphologyOptionShuffler
+import app.pangyi.android.core.MorphologyQuizRoundStore
 import app.pangyi.android.core.MorphologyParadigm
 import app.pangyi.android.core.RussianStressAnnotator
 import app.pangyi.android.core.RussianTextProcessor
@@ -444,15 +447,24 @@ private fun MorphologyQuizPane(
     tts: RussianTtsManager
 ) {
     if (dataset.questions.isEmpty()) return
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    var idx by remember { mutableIntStateOf(0) }
-    var picked by remember { mutableStateOf<Int?>(null) }
-    var answeredTotal by remember { mutableIntStateOf(0) }
-    var correctTotal by remember { mutableIntStateOf(0) }
-    var streak by remember { mutableIntStateOf(0) }
-    val safeIdx = idx % dataset.questions.size
-    val q = dataset.questions[safeIdx]
-    val progress = (safeIdx + 1).toFloat() / dataset.questions.size.toFloat()
+    val roundStore = remember(dataset.questions) {
+        MorphologyQuizRoundStore.fromContext(context, dataset.questions)
+    }
+    var roundSnapshot by remember(roundStore) { mutableStateOf(roundStore.snapshot) }
+    var pickedOptionId by rememberSaveable(roundSnapshot.currentIndex, roundSnapshot.roundSeed, roundSnapshot.isWrongOnly) {
+        mutableStateOf<String?>(null)
+    }
+    val activeQuestions = remember(roundStore, roundSnapshot) { roundStore.activeQuestions }
+    if (activeQuestions.isEmpty()) return
+    val safeIdx = roundSnapshot.currentIndex.coerceIn(0, activeQuestions.lastIndex)
+    val q = activeQuestions[safeIdx]
+    val displayOptions = remember(q.id, roundSnapshot.roundSeed) {
+        MorphologyOptionShuffler.shuffleOptions(q, roundSnapshot.roundSeed)
+    }
+    val correctId = MorphologyOptionShuffler.correctOptionId(q)
+    val progress = (safeIdx + 1).toFloat() / activeQuestions.size.toFloat()
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
@@ -464,16 +476,45 @@ private fun MorphologyQuizPane(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                "第 ${safeIdx + 1} / ${dataset.questions.size} 题",
+                if (roundSnapshot.isWrongOnly) {
+                    "错题专练 · 第 ${safeIdx + 1} / ${activeQuestions.size} 题"
+                } else {
+                    "第 ${safeIdx + 1} / ${activeQuestions.size} 题"
+                },
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                "答对 $correctTotal / $answeredTotal · 连胜 $streak",
+                "答对 ${roundSnapshot.correctTotal} / ${roundSnapshot.answeredTotal} · 连胜 ${roundSnapshot.streak}",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.secondary
             )
+        }
+        if (roundSnapshot.wrongQuestionIds.isNotEmpty() || roundSnapshot.isWrongOnly) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!roundSnapshot.isWrongOnly && roundSnapshot.wrongQuestionIds.isNotEmpty()) {
+                    OutlinedButton(
+                        onClick = {
+                            haptic.pangyiTap(prefs.hapticsEnabled)
+                            pickedOptionId = null
+                            roundStore.startWrongOnlyRound()?.let { roundSnapshot = it }
+                        }
+                    ) {
+                        Text("只练错题 (${roundSnapshot.wrongQuestionIds.size})")
+                    }
+                } else if (roundSnapshot.isWrongOnly) {
+                    OutlinedButton(
+                        onClick = {
+                            haptic.pangyiTap(prefs.hapticsEnabled)
+                            pickedOptionId = null
+                            roundSnapshot = roundStore.startNormalRound()
+                        }
+                    ) {
+                        Text("返回全量轮")
+                    }
+                }
+            }
         }
         LinearProgressIndicator(
             progress = { progress },
@@ -501,45 +542,69 @@ private fun MorphologyQuizPane(
                 Text(q.promptZh, style = MaterialTheme.typography.bodyLarge)
             }
         }
-        q.options.forEachIndexed { oIdx, opt ->
+        displayOptions.forEach { opt ->
             val bg = when {
-                picked == null -> MaterialTheme.colorScheme.surfaceVariant
-                oIdx == q.answerIndex -> MaterialTheme.colorScheme.primaryContainer
-                oIdx == picked -> MaterialTheme.colorScheme.errorContainer
+                pickedOptionId == null -> MaterialTheme.colorScheme.surfaceVariant
+                opt.id == correctId -> MaterialTheme.colorScheme.primaryContainer
+                opt.id == pickedOptionId -> MaterialTheme.colorScheme.errorContainer
                 else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
             }
             Card(
-                modifier = Modifier.fillMaxWidth().clickable(enabled = picked == null) {
-                    picked = oIdx
-                    answeredTotal++
-                    if (oIdx == q.answerIndex) {
-                        correctTotal++
-                        streak++
+                modifier = Modifier.fillMaxWidth().clickable(enabled = pickedOptionId == null) {
+                    pickedOptionId = opt.id
+                    val ok = roundStore.submitOption(opt.id)
+                    roundSnapshot = roundStore.snapshot
+                    if (ok) {
                         haptic.pangyiConfirm(prefs.hapticsEnabled)
                     } else {
-                        streak = 0
                         haptic.pangyiTap(prefs.hapticsEnabled)
                     }
-                    tts.speak(opt, prefs.speechRate.toFloat(), false)
+                    tts.speak(opt.text, prefs.speechRate.toFloat(), false)
                 },
                 colors = CardDefaults.cardColors(containerColor = bg)
             ) {
-                StressedRussianText(text = opt, prefs = prefs, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodyLarge)
+                StressedRussianText(text = opt.text, prefs = prefs, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodyLarge)
             }
         }
-        if (picked != null) {
+        if (pickedOptionId != null) {
+            val isCorrect = MorphologyOptionShuffler.isCorrectSelection(q, pickedOptionId!!)
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-                Text(q.whyZh, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium)
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (!isCorrect) {
+                        Text(
+                            "正确答案：${MorphologyOptionShuffler.correctOptionText(q)}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Text(q.whyZh, style = MaterialTheme.typography.bodyMedium)
+                }
             }
-            Button(
-                onClick = {
-                    haptic.pangyiTap(prefs.hapticsEnabled)
-                    picked = null
-                    idx++
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("下一题")
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        haptic.pangyiTap(prefs.hapticsEnabled)
+                        pickedOptionId = null
+                        roundSnapshot = roundStore.advanceNext()
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("下一题")
+                }
+                OutlinedButton(
+                    onClick = {
+                        haptic.pangyiTap(prefs.hapticsEnabled)
+                        pickedOptionId = null
+                        roundSnapshot = if (roundSnapshot.isWrongOnly) {
+                            roundStore.startWrongOnlyRound() ?: roundStore.startNormalRound()
+                        } else {
+                            roundStore.startNormalRound()
+                        }
+                    }
+                ) {
+                    Text("新一轮洗牌")
+                }
             }
         }
         Spacer(Modifier.height(16.dp))
