@@ -15,10 +15,30 @@ import java.io.File
  */
 object ExportUtils {
 
-    fun copyText(context: Context, label: String, text: String, ru: Boolean = false) {
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText(label, text))
-        Toast.makeText(context, if (ru) "Скопировано в буфер обмена" else "已复制到剪贴板", Toast.LENGTH_SHORT).show()
+    fun copyText(
+        context: Context,
+        label: String,
+        text: String,
+        ru: Boolean = false,
+        showToast: Boolean = true
+    ): Boolean {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return false
+        val copied = runCatching {
+            cm.setPrimaryClip(ClipData.newPlainText(label, text))
+        }.isSuccess
+        if (copied && showToast) {
+            Toast.makeText(context, if (ru) "Скопировано в буфер обмена" else "已复制到剪贴板", Toast.LENGTH_SHORT).show()
+        }
+        return copied
+    }
+
+    fun sanitizePdfFileName(raw: String): String {
+        var cleaned = raw.trim().replace(Regex("[^A-Za-z0-9._-]"), "_")
+        while (cleaned.contains("..")) {
+            cleaned = cleaned.replace("..", "_")
+        }
+        cleaned = cleaned.trim('.', ' ', '_')
+        return cleaned.ifEmpty { "Pangyi_Exam" }.take(64)
     }
 
     fun sharePlainText(context: Context, subject: String, content: String) {
@@ -117,61 +137,64 @@ object ExportUtils {
         questions: List<ExamQuestion>
     ): File {
         val doc = PdfDocument()
-        val pageWidth = 595
-        val pageHeight = 842
-        val margin = 42f
-        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.BLACK
-            textSize = 15f
-            isFakeBoldText = true
-        }
-        val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.DKGRAY
-            textSize = 11f
-        }
-
-        var pageNum = 1
-        var pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create()
-        var page = doc.startPage(pageInfo)
-        var canvas = page.canvas
-        var y = 52f
-
-        canvas.drawText(title, margin, y, titlePaint)
-        y += 24f
-
-        fun ensureSpace(needed: Float) {
-            if (y + needed > pageHeight - 48f) {
-                doc.finishPage(page)
-                pageNum++
-                pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create()
-                page = doc.startPage(pageInfo)
-                canvas = page.canvas
-                y = 48f
+        try {
+            val pageWidth = 595
+            val pageHeight = 842
+            val margin = 42f
+            val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                textSize = 15f
+                isFakeBoldText = true
             }
-        }
-
-        questions.forEachIndexed { idx, q ->
-            ensureSpace(90f)
-            canvas.drawText("${idx + 1}. [${q.year} ${q.examType}] ${q.promptZh}", margin, y, titlePaint.apply { textSize = 11.5f })
-            y += 16f
-            if (q.promptRu.isNotBlank()) {
-                canvas.drawText(q.promptRu.take(78), margin + 12f, y, bodyPaint)
-                y += 15f
+            val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.DKGRAY
+                textSize = 11f
             }
-            q.options.forEachIndexed { oIdx, opt ->
-                val letter = ('A' + oIdx)
-                canvas.drawText("   $letter. $opt", margin + 12f, y, bodyPaint)
-                y += 14f
-            }
-            y += 8f
-        }
 
-        doc.finishPage(page)
-        val dir = File(context.filesDir, "exports").apply { mkdirs() }
-        val file = File(dir, "Pangyi_Exam_${System.currentTimeMillis()}.pdf")
-        file.outputStream().use { doc.writeTo(it) }
-        doc.close()
-        return file
+            var pageNum = 1
+            var pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create()
+            var page = doc.startPage(pageInfo)
+            var canvas = page.canvas
+            var y = 52f
+
+            canvas.drawText(title, margin, y, titlePaint)
+            y += 24f
+
+            fun ensureSpace(needed: Float) {
+                if (y + needed > pageHeight - 48f) {
+                    doc.finishPage(page)
+                    pageNum++
+                    pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create()
+                    page = doc.startPage(pageInfo)
+                    canvas = page.canvas
+                    y = 48f
+                }
+            }
+
+            questions.forEachIndexed { idx, q ->
+                ensureSpace(90f)
+                canvas.drawText("${idx + 1}. [${q.year} ${q.examType}] ${q.promptZh}", margin, y, titlePaint.apply { textSize = 11.5f })
+                y += 16f
+                if (q.promptRu.isNotBlank()) {
+                    canvas.drawText(q.promptRu.take(78), margin + 12f, y, bodyPaint)
+                    y += 15f
+                }
+                q.options.forEachIndexed { oIdx, opt ->
+                    val letter = ('A' + oIdx)
+                    canvas.drawText("   $letter. $opt", margin + 12f, y, bodyPaint)
+                    y += 14f
+                }
+                y += 8f
+            }
+
+            doc.finishPage(page)
+            val dir = File(context.filesDir, "exports").apply { mkdirs() }
+            val file = File(dir, "${sanitizePdfFileName("Pangyi_Exam_${System.currentTimeMillis()}")}.pdf")
+            file.outputStream().use { doc.writeTo(it) }
+            return file
+        } finally {
+            doc.close()
+        }
     }
 
     /**

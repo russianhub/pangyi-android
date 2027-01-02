@@ -763,7 +763,9 @@ fun SettingsScreen(
                                 ExportUtils.copyText(
                                     context,
                                     if (ru) "Резервная копия Pangyi" else "旁译俄语数据备份",
-                                    backup
+                                    backup,
+                                    ru = ru,
+                                    showToast = false
                                 )
                                 Toast.makeText(
                                     context,
@@ -1010,7 +1012,9 @@ fun SettingsScreen(
                                                     ExportUtils.copyText(
                                                         context,
                                                         "Pangyi APK SHA-256",
-                                                        outcome.release.normalizedSha256
+                                                        outcome.release.normalizedSha256,
+                                                        ru = ru,
+                                                        showToast = false
                                                     )
                                                     Toast.makeText(
                                                         context,

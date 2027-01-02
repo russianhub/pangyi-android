@@ -212,7 +212,13 @@ fun ProDictionaryDetailSheet(
                         FilledTonalButton(
                             onClick = {
                                 haptic.pangyiTap(prefs.hapticsEnabled)
-                                ExportUtils.copyText(context, lexeme.lemma, "$stressed — ${lexeme.gloss}")
+                                ExportUtils.copyText(
+                                    context,
+                                    lexeme.lemma,
+                                    "$stressed — ${lexeme.gloss}",
+                                    ru = ru,
+                                    showToast = false
+                                )
                                 Toast.makeText(
                                     context,
                                     if (ru) "Слово с ударением скопировано" else "已复制带重音词条",

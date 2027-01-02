@@ -196,9 +196,13 @@ fun MnemonicCardSheet(
                         Icon(Icons.Rounded.VolumeUp, contentDescription = null)
                     }
                     IconButton(onClick = {
-                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText("pangyi_mnemonic", card.copyableSummary))
-                        Toast.makeText(context, if (ru) "Скопировано" else "已复制记忆卡", Toast.LENGTH_SHORT).show()
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        val ok = cm != null && runCatching {
+                            cm.setPrimaryClip(ClipData.newPlainText("pangyi_mnemonic", card.copyableSummary))
+                        }.isSuccess
+                        if (ok) {
+                            Toast.makeText(context, if (ru) "Скопировано" else "已复制记忆卡", Toast.LENGTH_SHORT).show()
+                        }
                     }) {
                         Icon(Icons.Rounded.ContentCopy, contentDescription = null)
                     }

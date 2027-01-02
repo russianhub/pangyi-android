@@ -400,7 +400,12 @@ fun ProMembershipScreen(
                                     TextButton(
                                         onClick = {
                                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                            val clipText = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+                                            val clip = runCatching { cm?.primaryClip }.getOrNull()
+                                            val clipText = if (clip != null && clip.itemCount > 0) {
+                                                runCatching { clip.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty() }.getOrDefault("")
+                                            } else {
+                                                ""
+                                            }
                                             if (clipText.isEmpty()) {
                                                 Toast.makeText(
                                                     context,

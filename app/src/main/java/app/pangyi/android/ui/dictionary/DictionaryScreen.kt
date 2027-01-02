@@ -333,9 +333,17 @@ fun DictionaryScreen(
                                     }
                                     IconButton(onClick = {
                                         haptic.pangyiTap(prefs.hapticsEnabled)
-                                        ExportUtils.copyText(context, item.lemma, "$stressed — ${item.gloss}")
+                                        ExportUtils.copyText(
+                                            context,
+                                            item.lemma,
+                                            "$stressed — ${item.gloss}",
+                                            ru = prefs.usesRussianUi
+                                        )
                                     }) {
-                                        Icon(Icons.Rounded.ContentCopy, contentDescription = "复制带重音词条")
+                                        Icon(
+                                            Icons.Rounded.ContentCopy,
+                                            contentDescription = if (prefs.usesRussianUi) "Копировать слово" else "复制带重音词条"
+                                        )
                                     }
                                     IconButton(onClick = {
                                         haptic.pangyiConfirm(prefs.hapticsEnabled)
@@ -347,7 +355,7 @@ fun DictionaryScreen(
                                     }) {
                                         Icon(
                                             imageVector = if (isSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                                            contentDescription = "收藏生词",
+                                            contentDescription = if (prefs.usesRussianUi) "В словарь" else "收藏生词",
                                             tint = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }

@@ -68,4 +68,20 @@ class ExportAndToolsTest {
         val ru = ExportUtils.transliterateToRussian("Zhang Wei")
         assertTrue(ru.startsWith("Чжан"))
     }
+
+    @Test
+    fun sanitizePdfFileName_blocksPathTraversalAndSpecialChars() {
+        val safe = ExportUtils.sanitizePdfFileName("../../etc/passwd?x=1")
+        assertTrue(!safe.contains(".."))
+        assertTrue(!safe.contains("/"))
+        assertEquals("Pangyi_Exam", ExportUtils.sanitizePdfFileName("..."))
+        assertEquals("Pangyi_Exam_12345", ExportUtils.sanitizePdfFileName("Pangyi_Exam_12345"))
+    }
+
+    @Test
+    fun sliceForTier_enforcesFreeExportCapAndUnlocksPro() {
+        val many = (1..35).map { SavedVocabItem("$it", "word$it", "word$it", "释义$it") }
+        assertEquals(ExportUtils.FREE_EXPORT_LIMIT, ExportUtils.sliceForTier(many, isPro = false).size)
+        assertEquals(35, ExportUtils.sliceForTier(many, isPro = true).size)
+    }
 }
