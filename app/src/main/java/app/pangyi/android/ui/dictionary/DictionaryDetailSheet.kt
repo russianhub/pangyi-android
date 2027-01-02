@@ -166,7 +166,7 @@ fun ProDictionaryDetailSheet(
                             )
                         }
                         IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Rounded.Close, contentDescription = "关闭")
+                            Icon(Icons.Rounded.Close, contentDescription = if (ru) "Закрыть" else "关闭")
                         }
                     }
 
@@ -235,7 +235,8 @@ fun ProDictionaryDetailSheet(
                                 ExportUtils.sharePlainText(
                                     context,
                                     if (ru) "Карточка слова Pangyi: $stressed" else "旁译俄语词卡：$stressed",
-                                    "$stressed\n${lexeme.gloss}"
+                                    "$stressed\n${lexeme.gloss}",
+                                    ru = ru
                                 )
                             },
                             shape = RoundedCornerShape(12.dp)
@@ -258,7 +259,7 @@ fun ProDictionaryDetailSheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "释义精讲",
+                        text = if (ru) "Значения и оттенки" else "释义精讲",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -304,7 +305,7 @@ fun ProDictionaryDetailSheet(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "地道例句（点击朗读）",
+                            text = if (ru) "Примеры (нажмите для озвучки)" else "地道例句（点击朗读）",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -344,7 +345,7 @@ fun ProDictionaryDetailSheet(
                                     }
                                     Icon(
                                         imageVector = Icons.Rounded.VolumeUp,
-                                        contentDescription = "朗读例句",
+                                        contentDescription = if (ru) "Озвучить пример" else "朗读例句",
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(18.dp)
                                     )

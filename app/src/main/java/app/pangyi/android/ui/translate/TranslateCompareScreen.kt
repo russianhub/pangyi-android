@@ -178,11 +178,11 @@ fun TranslateCompareScreen(
     val ru = prefs.usesRussianUi
     val cloudClient = remember(prefs.cloudApiBaseUrl, ru) { CloudAccountClient(prefs.cloudApiBaseUrl, ru = ru) }
 
-    val quickSamples = remember {
+    val quickSamples = remember(ru) {
         listOf(
-            "学习俄语" to "Я изучаю русский язык и хочу говорить свободно.",
-            "旅行问路" to "Подскажите, пожалуйста, где находится ближайшая станция метро?",
-            "中文查俄" to "图书馆"
+            (if (ru) "Учу русский" else "学习俄语") to "Я изучаю русский язык и хочу говорить свободно.",
+            (if (ru) "Как пройти" else "旅行问路") to "Подскажите, пожалуйста, где находится ближайшая станция метро?",
+            (if (ru) "Китайский → RU" else "中文查俄") to "图书馆"
         )
     }
     val scenes = remember { listOf("全部") + curatedPairs.map { it.sceneZh }.distinct() }
@@ -195,13 +195,13 @@ fun TranslateCompareScreen(
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-                title = { Text("智能辅译 · 直译与意译对照", fontWeight = FontWeight.Bold) },
+                title = { Text(if (ru) "Помощник перевода · Дословно и идиоматично" else "智能辅译 · 直译与意译对照", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = {
                         haptic.pangyiTap(prefs.hapticsEnabled)
                         onBack()
                     }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = if (ru) "Назад" else "返回")
                     }
                 }
             )
@@ -219,12 +219,12 @@ fun TranslateCompareScreen(
                 FilterChip(
                     selected = tab == 0,
                     onClick = { haptic.pangyiTap(prefs.hapticsEnabled); tab = 0 },
-                    label = { Text("智能离线辅译") }
+                    label = { Text(if (ru) "Офлайн-разбор" else "智能离线辅译") }
                 )
                 FilterChip(
                     selected = tab == 1,
                     onClick = { haptic.pangyiTap(prefs.hapticsEnabled); tab = 1 },
-                    label = { Text("直译 vs 意译 (${curatedPairs.size})") }
+                    label = { Text(if (ru) "Дословно vs Идиома (${curatedPairs.size})" else "直译 vs 意译 (${curatedPairs.size})") }
                 )
             }
 
@@ -249,11 +249,11 @@ fun TranslateCompareScreen(
                     onValueChange = { inputText = it },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 3,
-                    label = { Text("输入俄语或中文短句进行离线拆解与标重音") },
+                    label = { Text(if (ru) "Введите фразу на русском или китайском" else "输入俄语或中文短句进行离线拆解与标重音") },
                     trailingIcon = {
                         if (inputText.isNotEmpty()) {
                             IconButton(onClick = { inputText = ""; annotatedResult = ""; tokenMatches = emptyList() }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "清空")
+                                Icon(Icons.Rounded.Close, contentDescription = if (ru) "Очистить" else "清空")
                             }
                         }
                     }
@@ -264,7 +264,11 @@ fun TranslateCompareScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("结果开启离线红色重音标注（复制同步带重音）", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Text(
+                        if (ru) "Красная подсветка ударений в результате" else "结果开启离线红色重音标注（复制同步带重音）",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
                     Switch(
                         checked = showStressInResult,
                         onCheckedChange = {
@@ -293,7 +297,7 @@ fun TranslateCompareScreen(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("离线标红重音并逐词解析")
+                    Text(if (ru) "Расставить ударения и разобрать слова" else "离线标红重音并逐词解析")
                 }
 
                 val displayLimit = latestLimit ?: prefs.proEntitlement.quota.translateLimit

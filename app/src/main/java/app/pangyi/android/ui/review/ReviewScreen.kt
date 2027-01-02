@@ -332,7 +332,7 @@ fun ReviewScreen(
                         }
                     }
 
-                    EbbinghausRetentionCurve(intensity = prefs.ebbinghausIntensity)
+                    EbbinghausRetentionCurve(intensity = prefs.ebbinghausIntensity, ru = ru)
                 }
             }
 
@@ -361,7 +361,11 @@ fun ReviewScreen(
                             fontWeight = FontWeight.Bold
                         )
                         if (sprintActive) {
-                            Text("${sprintSeconds}s · 已刷 $sprintReviewed 词", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                            Text(
+                                if (ru) "${sprintSeconds}с · $sprintReviewed сл." else "${sprintSeconds}s · 已刷 $sprintReviewed 词",
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                     if (!sprintActive) {
@@ -598,7 +602,11 @@ fun ReviewScreen(
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = if (walkmanPlaying) Icons.Rounded.PauseCircle else Icons.Rounded.Headphones,
-                                    contentDescription = if (walkmanPlaying) "暂停随身听" else "开启随身听磨耳朵",
+                                    contentDescription = if (walkmanPlaying) {
+                                        if (ru) "Пауза аудиоплеера" else "暂停随身听"
+                                    } else {
+                                        if (ru) "Запустить аудиоплеер" else "开启随身听磨耳朵"
+                                    },
                                     tint = Color.White,
                                     modifier = Modifier.size(24.dp)
                                 )
@@ -788,7 +796,7 @@ fun ReviewScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.VolumeUp,
-                                            contentDescription = "朗读",
+                                            contentDescription = if (ru) "Озвучить" else "朗读",
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -838,7 +846,7 @@ fun ReviewScreen(
 }
 
 @Composable
-private fun EbbinghausRetentionCurve(intensity: EbbinghausIntensity) {
+private fun EbbinghausRetentionCurve(intensity: EbbinghausIntensity, ru: Boolean = false) {
     val primaryColor = MaterialTheme.colorScheme.primary
     val mutedColor = MaterialTheme.colorScheme.outline
     val gridColor = MaterialTheme.colorScheme.outlineVariant
@@ -888,8 +896,16 @@ private fun EbbinghausRetentionCurve(intensity: EbbinghausIntensity) {
             drawPath(boostPath, color = primaryColor, style = Stroke(width = 5.5f, cap = StrokeCap.Round))
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("实线：旁译${intensity.titleZh}复习", style = MaterialTheme.typography.labelSmall, color = primaryColor)
-            Text("灰线：无复习自然遗忘", style = MaterialTheme.typography.labelSmall, color = mutedColor)
+            Text(
+                if (ru) "Линия: режим «${intensity.titleRu}»" else "实线：旁译${intensity.titleZh}复习",
+                style = MaterialTheme.typography.labelSmall,
+                color = primaryColor
+            )
+            Text(
+                if (ru) "Серая: забывание без повтора" else "灰线：无复习自然遗忘",
+                style = MaterialTheme.typography.labelSmall,
+                color = mutedColor
+            )
         }
     }
 }
