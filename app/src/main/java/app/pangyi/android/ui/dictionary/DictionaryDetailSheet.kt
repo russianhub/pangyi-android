@@ -100,6 +100,7 @@ fun ProDictionaryDetailSheet(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val ru = prefs.usesRussianUi
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isDark = when (prefs.theme) {
         AppThemePreference.SYSTEM -> isSystemInDarkTheme()
