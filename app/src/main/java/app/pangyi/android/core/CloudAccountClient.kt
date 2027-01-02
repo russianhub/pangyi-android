@@ -6,15 +6,59 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
+import java.net.URI
 import java.net.URL
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
 const val DEFAULT_CLOUD_API_BASE_URL = "https://pangyi-ios-api.knm376870.workers.dev"
+
+object CloudApiSecurityGuard {
+    const val DEFAULT_MAX_RESPONSE_BYTES = 2 * 1024 * 1024 // 2 MiB safety ceiling
+
+    /**
+     * Enforces strict HTTPS base URL parity with iOS `APIClient.isConfigured`:
+     * rejects plaintext http://, file://, embedded userInfo, query strings, and fragments.
+     */
+    fun normalizeSecureBaseUrl(raw: String): String? {
+        val trimmed = raw.trim().trimEnd('/')
+        val candidate = trimmed.ifBlank { DEFAULT_CLOUD_API_BASE_URL }
+        if (candidate.any { it.isWhitespace() }) return null
+        val uri = runCatching { URI(candidate) }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase() ?: return null
+        val host = uri.host ?: return null
+        if (scheme != "https") return null
+        if (uri.userInfo != null || uri.query != null || uri.fragment != null) return null
+        if (!host.contains('.') || host.startsWith('.') || host.endsWith('.')) return null
+        return candidate
+    }
+
+    fun readUtf8Bounded(stream: InputStream?, maxBytes: Int = DEFAULT_MAX_RESPONSE_BYTES): String {
+        if (stream == null) return ""
+        val cap = maxBytes.coerceAtLeast(1)
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0
+        stream.use { input ->
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                total += n
+                if (total > cap) {
+                    throw IllegalStateException("Response payload exceeds safety limit ($cap bytes)")
+                }
+                out.write(buf, 0, n)
+            }
+        }
+        return out.toString(Charsets.UTF_8.name())
+    }
+}
 
 enum class LeaderboardPlatformFilter(val labelZh: String) {
     ALL("全服双端"),
@@ -322,9 +366,13 @@ class CloudAccountClient(
 
     suspend fun checkHealth(): Result<CloudHealthResponse> = withContext(Dispatchers.IO) {
         runCatching {
-            val normalizedBase = baseUrl.trim().trimEnd('/').ifBlank { DEFAULT_CLOUD_API_BASE_URL }
+            val normalizedBase = CloudApiSecurityGuard.normalizeSecureBaseUrl(baseUrl)
+                ?: throw IllegalStateException(
+                    if (ru) "Небезопасный адрес облачного сервиса (требуется HTTPS)." else "云端服务地址无效或不安全（仅允许 HTTPS）。"
+                )
             val conn = (URL("$normalizedBase/v1/health").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
+                instanceFollowRedirects = false
                 connectTimeout = 8_000
                 readTimeout = 8_000
                 setRequestProperty("Accept", "application/json")
@@ -332,7 +380,7 @@ class CloudAccountClient(
             try {
                 val code = conn.responseCode
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-                val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                val raw = CloudApiSecurityGuard.readUtf8Bounded(stream, maxBytes = 64 * 1024)
                 if (code !in 200..299) throw IllegalStateException("HTTP $code")
                 json.decodeFromString<CloudHealthResponse>(raw)
             } finally {
@@ -477,11 +525,15 @@ class CloudAccountClient(
         decode: (String) -> T
     ): Result<T> = withContext(Dispatchers.IO) {
         runCatching {
-            val normalizedBase = baseUrl.trim().trimEnd('/').ifBlank { DEFAULT_CLOUD_API_BASE_URL }
+            val normalizedBase = CloudApiSecurityGuard.normalizeSecureBaseUrl(baseUrl)
+                ?: throw IllegalStateException(
+                    if (ru) "Небезопасный адрес облачного сервиса (требуется HTTPS)." else "云端服务地址无效或不安全（仅允许 HTTPS）。"
+                )
             val bodyBytes = body.toByteArray(Charsets.UTF_8)
             val url = URL("$normalizedBase$path")
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
+                instanceFollowRedirects = false
                 connectTimeout = 12_000
                 readTimeout = readTimeoutMs
                 doOutput = true
@@ -500,9 +552,7 @@ class CloudAccountClient(
                 conn.outputStream.use { it.write(bodyBytes) }
                 val code = conn.responseCode
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-                val raw = stream?.let { s ->
-                    BufferedReader(InputStreamReader(s, Charsets.UTF_8)).use { it.readText() }
-                }.orEmpty()
+                val raw = CloudApiSecurityGuard.readUtf8Bounded(stream)
 
                 if (code in 200..299) {
                     decode(raw)
