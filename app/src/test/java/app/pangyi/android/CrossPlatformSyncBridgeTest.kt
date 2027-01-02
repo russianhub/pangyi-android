@@ -137,4 +137,34 @@ class CrossPlatformSyncBridgeTest {
         assertEquals(3600, outcome.mergedFocusTotalSeconds)
         assertEquals(setOf("first_checkin", "baikal_station"), outcome.mergedAchievements.toSet())
     }
+
+    @Test
+    fun unifiedV2ParsesMixedEpochAndIsoHeatmapKeysAndIgnoresUnstampedRemoteGoals() {
+        val today = LocalDate.of(2026, 12, 20).toEpochDay()
+        val prevDay = LocalDate.of(2026, 12, 19).toEpochDay()
+        val localPrefs = AppPreferences(dailyReviewGoal = 30)
+
+        val remoteJson = """
+            {
+              "schemaVersion": 2,
+              "platform": "ios",
+              "savedWords": [],
+              "studyHeatmap": {
+                "$today": 4,
+                "2026-12-19": 6,
+                "bad-key": 99
+              },
+              "goals": {
+                "dailyReviewGoal": 15,
+                "updatedAtISO": ""
+              }
+            }
+        """.trimIndent()
+
+        val outcome = CrossPlatformSyncBridge.parseAndMerge(remoteJson, localPrefs, today).getOrThrow()
+        assertEquals(4, outcome.mergedHeatmap[today])
+        assertEquals(6, outcome.mergedHeatmap[prevDay])
+        assertEquals(2, outcome.addedCheckInDays)
+        assertEquals(null, outcome.mergedDailyReviewGoal)
+    }
 }
